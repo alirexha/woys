@@ -43,7 +43,7 @@ CS2 picks up the system's *default* recording device. The cleanest path:
    Install if missing: `paru -S pavucontrol`.
 
 2. Switch to the **Configuration** tab.
-3. Make sure your real microphone (e.g. USB mic) is set to a profile
+3. Make sure your real microphone (e.g. USB condenser mic) is set to a profile
    that captures audio.
 4. Hop to the **Input Devices** tab.
 5. Click the **Set as fallback** button (a gray check) on **woys-mic**.
