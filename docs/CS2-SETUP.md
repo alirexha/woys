@@ -87,8 +87,9 @@ you, hop back to the TUI to confirm:
 
 - `status: RUNNING` (engine is on)
 - input level meter responds when you speak
-- avg total e2e ~640 ms (per the v0.12.4 listener-test optimum); CS2's own
-  input pipeline contributes ~80 ms, leaving ~560 ms for the woys path
+- `avg per chunk` stays below `chunk_seconds` × 1000. This is the work per
+  chunk, not the delay your teammates hear: that is ~640 ms in all (per the
+  v0.12.4 listener-test optimum), of which CS2's own input pipeline adds ~80 ms
 
 If everything looks right but they still can't hear you, see
 `docs/TROUBLESHOOTING.md`.

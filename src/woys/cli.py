@@ -547,7 +547,7 @@ def cmd_diag(seconds: float, no_engine: bool) -> int:
         print("  cpu fallback     : no")
     print(f"  player backend   : {engine.player_backend or 'unknown'}")
     print(f"  chunks_processed : {s.chunks_processed}")
-    print(f"  avg total e2e    : {s.avg_total_ms:.1f} ms")
+    print(f"  avg per chunk    : {s.avg_total_ms:.1f} ms")
     print(f"  avg inference    : {s.avg_inference_ms:.1f} ms")
     print(f"  writer jitter    : {s.writer_jitter_ms:.1f} ms (target <5% of chunk)")
     print(f"  player xruns     : {s.xruns}  (pacat-only - pw-cat does not report)")

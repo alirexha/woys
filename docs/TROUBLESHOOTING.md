@@ -201,7 +201,7 @@ common:
 
 This usually means the pipeline is dropping audio (running below realtime).
 
-1. Check the latency panel in the TUI. If `avg_total_ms` exceeds your
+1. Check the latency panel in the TUI. If `avg per chunk` exceeds your
    `chunk_seconds × 1000`, the engine isn't keeping up.
 2. Increase `chunk_seconds` in `~/.config/woys/config.toml`:
 
@@ -261,7 +261,8 @@ nothing here.
 
 ## How do I check my measured latency?
 
-The TUI's latency panel shows `avg_total_ms` and `avg_inference_ms`. To run
+The TUI's latency panel shows `avg per chunk` and `avg inference`. Both count
+the work per chunk, not the whole delay from mic to output (~640 ms). To run
 the inference-only benchmark used in `docs/05-perf.md`:
 
 ```

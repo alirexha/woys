@@ -7,8 +7,8 @@ result as a normal microphone.
 ![The woys terminal interface while the engine runs: status, model, pitch, latency, audio health and input level](docs/images/tui.png)
 
 *The terminal interface. The numbers in this picture are sample data, not a
-measurement. The "avg total e2e" row counts processing time per chunk, not the
-whole delay from mic to output, which is ~640 ms (see Status below).*
+measurement. The rows in ms count the work per chunk, not the whole delay from
+mic to output, which is ~640 ms (see Status below).*
 
 Support is best effort. Bug reports and pull requests are welcome; see
 [CONTRIBUTING.md](CONTRIBUTING.md).
