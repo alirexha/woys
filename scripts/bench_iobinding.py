@@ -7,7 +7,7 @@ that the .run()-side host↔device copy overhead might be negligible.
 
 Run:
     .venv/bin/python scripts/bench_iobinding.py [--chunk 0.10] [--passes 60]
-        [--voice amitaro_v2_16k]
+        [--voice vctk_p226_v2_40k]
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ def main() -> None:
     ap.add_argument("--chunk", type=float, default=0.10)
     ap.add_argument("--passes", type=int, default=60)
     ap.add_argument("--warm", type=int, default=12)
-    ap.add_argument("--voice", type=str, default="amitaro_v2_16k")
+    ap.add_argument("--voice", type=str, default="vctk_p226_v2_40k")
     ap.add_argument("--ctx-ms", type=float, default=100.0)
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()

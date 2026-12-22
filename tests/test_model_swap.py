@@ -1,7 +1,7 @@
 """v0.4.1 - model-switching regression tests.
 
 Covers the three failures reported in the release plan:
-  1. TUI startup ignored `cfg.rvc_model` (used hardcoded Amitaro default).
+  1. TUI startup ignored `cfg.rvc_model` (used the hardcoded default voice).
   2. TUI `p`-key cycle changed the displayed profile name but not the loaded
      RVC model.
   3. CLI `status` didn't include the active model.
@@ -17,13 +17,13 @@ from unittest.mock import patch
 import pytest
 
 MODELS_DIR = Path.home() / ".local" / "share" / "woys" / "models"
-DEFAULT = MODELS_DIR / "amitaro_v2_16k.onnx"
+DEFAULT = MODELS_DIR / "vctk_p226_v2_40k.onnx"
 
 
 def _have_two_models() -> tuple[Path, Path] | None:
     """Find two distinct RVC ONNX files in the user's library so we have
-    a real source / target pair to swap between. Excludes amitaro (the
-    engine's hardcoded default) so the "didn't fall back to Amitaro"
+    a real source / target pair to swap between. Excludes the sample
+    voices (the engine's defaults) so the "didn't fall back to the default"
     assertion in `test_engine_honors_cfg_rvc_model_on_init` is meaningful."""
     if not MODELS_DIR.exists():
         return None
@@ -38,8 +38,10 @@ def _have_two_models() -> tuple[Path, Path] | None:
             "rmvpe_wrapped.onnx",
             "rmvpe_wrapped-fp16.onnx",
             "hubert_base.onnx",
-            "amitaro_v2_16k.onnx",  # the engine's default - picking it as
-            # `target` would make the `target != DEFAULT` assertion meaningless.
+            # The engine's defaults - picking one as `target` would make
+            # the `target != DEFAULT` assertion meaningless.
+            "vctk_p226_v2_40k.onnx",
+            "amitaro_v2_16k.onnx",
         }
     )
     return (voices[0], voices[1]) if len(voices) >= 2 else None
@@ -72,7 +74,7 @@ def test_engine_honors_cfg_rvc_model_on_init(dummy_voices: tuple[Path, Path]) ->
     cfg.rvc_model = str(target.resolve())
     app = VCClientApp(cfg=cfg, no_pw_setup=True)
     assert app.engine.cfg.rvc_model == target.resolve()
-    # Sanity: shouldn't have fallen back to Amitaro.
+    # Sanity: shouldn't have fallen back to the default voice.
     assert app.engine.cfg.rvc_model != DEFAULT_RVC_MODEL
 
 

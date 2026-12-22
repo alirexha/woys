@@ -13,8 +13,24 @@ from pathlib import Path
 
 MODELS_DIR = Path.home() / ".local" / "share" / "woys" / "models"
 
-# Defaults pulled from Phase 1 inventory.
-DEFAULT_RVC_MODEL = MODELS_DIR / "amitaro_v2_16k.onnx"
+# The sample voice that scripts/download_weights.py installs (decision 0014).
+SAMPLE_VOICE = "vctk_p226_v2_40k.onnx"
+# The sample voice of woys 0.16.2 and earlier. No longer downloaded.
+OLD_SAMPLE_VOICE = "amitaro_v2_16k.onnx"
+
+
+def default_rvc_model(models_dir: Path = MODELS_DIR) -> Path:
+    """The voice to use when config.toml names none.
+
+    A checkout that was updated without running install.sh again has only the
+    old sample voice on disk. It keeps that voice instead of failing on a
+    file that was never downloaded.
+    """
+    new, old = models_dir / SAMPLE_VOICE, models_dir / OLD_SAMPLE_VOICE
+    return old if old.exists() and not new.exists() else new
+
+
+DEFAULT_RVC_MODEL = default_rvc_model()
 DEFAULT_RMVPE = MODELS_DIR / "rmvpe_wrapped.onnx"
 DEFAULT_CONTENTVEC = MODELS_DIR / "contentvec-f.onnx"
 

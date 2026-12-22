@@ -66,10 +66,14 @@ What this does, in order:
    the install fails if gcc, make or the PipeWire headers are missing
    (checked up front, before the slow step) or the build fails.
 6. Symlinks `~/.local/bin/woys` to the venv's binary so you can run it from anywhere.
-7. Downloads the foundation ONNX weights into `~/.local/share/woys/models/`:
+7. Downloads the foundation ONNX weights and a sample voice into `~/.local/share/woys/models/`:
    - `contentvec-f.onnx` (~360 MB — content encoder)
    - `rmvpe_wrapped.onnx` (~345 MB — pitch detector)
-   - `amitaro_v2_16k.onnx` (~64 MB — sample voice for testing)
+   - `vctk_p226_v2_40k.onnx` (~106 MB, the sample voice; a 53 MB download that
+     the installer converts to ONNX)
+
+   If you installed woys 0.16.2 or earlier, `amitaro_v2_16k.onnx` stays in
+   that folder. A config that names it keeps using it.
 
    Older versions of woys also downloaded `hubert_base.pt` (~180 MB) for the
    fairseq embedder fallback. Since v0.8.0 the embedder is always ONNX

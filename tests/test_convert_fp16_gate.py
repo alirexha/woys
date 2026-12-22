@@ -284,7 +284,7 @@ def test_fp16_quality_gate_seed_is_deterministic(
 # These exercise the call SHAPE without executing the full PyTorch export,
 # by mocking _export2onnx + the metadata probe + the gate itself. The
 # real-export path is covered by tests/test_convert.py::
-# test_convert_amitaro_pth_to_onnx (slow + gpu).
+# test_convert_real_pth_to_onnx (slow + gpu).
 
 
 def _make_fake_meta(emb_channels: int, f0: bool, sr: int = 48_000) -> Any:

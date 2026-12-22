@@ -39,7 +39,7 @@ from audio.engine import to_pitch_coarse as _to_pitch_coarse  # noqa: E402
 def _have_models() -> bool:
     return all(
         (MODELS / n).exists()
-        for n in ("amitaro_v2_16k.onnx", "rmvpe_wrapped.onnx", "contentvec-f.onnx")
+        for n in ("vctk_p226_v2_40k.onnx", "rmvpe_wrapped.onnx", "contentvec-f.onnx")
     )
 
 
@@ -72,7 +72,7 @@ def test_rvc_onnx_end_to_end_under_80ms() -> None:
 
     cv = _make_session(MODELS / "contentvec-f.onnx")
     rmvpe = _make_session(MODELS / "rmvpe_wrapped.onnx")
-    rvc = _make_session(MODELS / "amitaro_v2_16k.onnx")
+    rvc = _make_session(MODELS / "vctk_p226_v2_40k.onnx")
 
     # this was a `pytest.skip`, which silently
     # passed the run when CUDA EP failed to bind -- the exact silent-fallback

@@ -995,7 +995,7 @@ def main() -> int:
         "pressure, jitter) are not measured in this mode. See 'Realtime soak — "
         "deferred' below.",
         "<b>Single voice model.</b> All runs use the engine-default RVC voice "
-        "(amitaro_v2_16k.onnx). Different voices have different RVC inference "
+        "(vctk_p226_v2_40k.onnx). Different voices have different RVC inference "
         "costs (a fp16 export is ~30% faster than fp32 on this GPU). "
         "Cross-version comparisons here use the same model so engine "
         "architectural changes are the visible variable.",

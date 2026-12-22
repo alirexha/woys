@@ -74,7 +74,7 @@ with low latency.
 | Discord cuts off RVC output (Krisp false-positive on transformed voice) | Disable Krisp in **User Settings → Voice & Video → Voice Processing** (covered above). `chunk_seconds` stays at the default 0.25 since v0.12.4 — lowering it does not help with this symptom. |
 | Mic level meter is dead in Discord         | Try `pavucontrol` → **Recording** tab → confirm Discord is reading woys-mic |
 | Pitch shift sounds wrong                   | Hit `0` in the TUI to reset, then `+`/`-` one semitone at a time           |
-| Engine errors out after model load         | Check `~/.local/share/woys/models/` — re-run `scripts/download_weights.py` |
+| Engine errors out after model load         | Check `~/.local/share/woys/models/`, then run `./install.sh` again         |
 
 If Discord auto-detects "another device" each call and switches off
 woys-mic, lock the input device in Discord's settings (the dropdown shows

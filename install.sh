@@ -221,10 +221,10 @@ esac
 # ---- models -------------------------------------------------------------------
 
 if [ "$SKIP_MODELS" -eq 0 ]; then
-    say "fetching ONNX foundation weights into $APP_HOME/models/…"
+    say "fetching the foundation weights and the sample voice into $APP_HOME/models/…"
     "$VENV/bin/python" "$REPO_DIR/scripts/download_weights.py"
 else
-    say "skipping model download (run scripts/download_weights.py later)"
+    say "skipping model download (run ./install.sh again without --skip-models later)"
 fi
 
 # ---- systemd user unit --------------------------------------------------------
@@ -311,20 +311,20 @@ if ! "$LINK" --version >/dev/null 2>&1; then
 fi
 INSTALLED_VERSION="$("$LINK" --version 2>/dev/null | head -1)"
 
-# verify ALL THREE foundation weights, not just
-# amitaro. A non-`--skip-models` install that is missing any of them is
+# verify both foundation weights and the sample
+# voice. A non-`--skip-models` install that is missing any of them is
 # broken — fail rather than print a reassuring summary.
 MODELS_DIR="$APP_HOME/models"
 MISSING_MODELS=""
-for m in rmvpe_wrapped.onnx contentvec-f.onnx amitaro_v2_16k.onnx; do
+for m in rmvpe_wrapped.onnx contentvec-f.onnx vctk_p226_v2_40k.onnx; do
     [ -f "$MODELS_DIR/$m" ] || MISSING_MODELS="${MISSING_MODELS}${m} "
 done
 if [ "$SKIP_MODELS" -eq 1 ]; then
-    MODELS_STATUS="skipped (--skip-models; run scripts/download_weights.py later)"
+    MODELS_STATUS="skipped (--skip-models; run ./install.sh again without it later)"
 elif [ -n "$MISSING_MODELS" ]; then
-    fail "install incomplete — missing foundation weights: ${MISSING_MODELS}(run scripts/download_weights.py)"
+    fail "install incomplete, missing model files: ${MISSING_MODELS}(run ./install.sh again)"
 else
-    MODELS_STATUS="all 3 foundation weights present"
+    MODELS_STATUS="foundation weights and sample voice present"
 fi
 
 # ---- summary -----------------------------------------------------------------

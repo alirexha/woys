@@ -4,7 +4,7 @@ Bypasses upstream's pipeline classes - uses onnxruntime directly to verify:
   - ORT CUDA EP loads on this driver/CUDA combo
   - contentvec-f.onnx produces (1, T', 768) feats
   - rmvpe.onnx produces (T'',) pitch
-  - amitaro_v2_16k.onnx accepts those and returns audio
+  - vctk_p226_v2_40k.onnx accepts those and returns audio
   - end-to-end latency on the GPU
 
 Run: `.venv/bin/python scripts/smoke_rvc_onnx.py`
@@ -128,7 +128,7 @@ def main() -> int:
     cuda_ok = "CUDAExecutionProvider" in ort.get_available_providers()
     print(f"  CUDA EP:     {'YES' if cuda_ok else 'NO (CPU fallback)'}")
 
-    rvc_path = MODELS / "amitaro_v2_16k.onnx"
+    rvc_path = MODELS / "vctk_p226_v2_40k.onnx"
     rmvpe_path = MODELS / "rmvpe_wrapped.onnx"
     contentvec_path = MODELS / "contentvec-f.onnx"
     for p in (rvc_path, rmvpe_path, contentvec_path, WAV):

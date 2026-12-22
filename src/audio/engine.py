@@ -226,9 +226,9 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         self._cv_input_dtype: str = "tensor(float)"
         self._rmvpe_input_dtype: str = "tensor(float)"
         # v0.5.0: each RVC voice ONNX has its own native output rate
-        # (16k for amitaro, 40k for most v2 voices, 32k/48k for some).
+        # (40k for the sample voice and most v2 voices, 16k/32k/48k for some).
         # Probed at session load by running a known-length forward pass.
-        # Default 16k matches the amitaro-only assumption v0.4.x baked in.
+        # Default 16k matches the one-voice assumption v0.4.x baked in.
         self._rvc_output_sr: int = 16_000
 
         # Active embedder mode. Only "onnx" is supported (v0.8.0 removed the

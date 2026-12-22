@@ -109,14 +109,26 @@ user's own machine. woys does not redistribute them.
                          card. Anyone who bundles these files with woys
                          must meet the GPL-3.0 terms for them.
 
-  amitaro_v2_16k.onnx    huggingface.co/wok000/vcclient_model
-                         (rvc_v2_alpha/amitaro16k/)
-                         Sample voice with its own terms of use, in
-                         terms_of_use.txt next to the file (in Japanese).
-                         They limit the model to use in VCClient, and they
-                         require you to say openly that your voice was
-                         converted to the voice of Amitaro. More rules:
-                         https://amitaro.net/voice/voice_rule/
+  Mp226rmvpe.pth         huggingface.co/Nekochu/RVC-VCTK_Voice-sample
+                         (M/p226/rmvpe/, commit
+                         005c2f948ee9dafd7e3aa7f261b4c3a24beebeef)
+                         The sample voice, trained by Nekochu. Apache-2.0, as
+                         declared on that repository's model card. The script
+                         converts it to vctk_p226_v2_40k.onnx on the user's
+                         machine; that conversion is the only change.
+
+                         Trained on speaker p226 of the CSTR VCTK Corpus
+                         (version 0.92) by Christophe Veaux, Junichi Yamagishi
+                         and Kirsten MacDonald, The Centre for Speech
+                         Technology Research (CSTR), University of Edinburgh.
+                         https://datashare.ed.ac.uk/handle/10283/3443
+                         License: Creative Commons Attribution 4.0
+                         International (CC BY 4.0),
+                         https://creativecommons.org/licenses/by/4.0/
+
+woys 0.16.2 and earlier fetched a different sample voice,
+amitaro_v2_16k.onnx. Its terms limit it to use in VCClient; docs/MODELS.md
+has the details.
 
 If you add your own RVC voices, their licenses are your responsibility.
 The MIT License of this repository gives no rights to any model or to the

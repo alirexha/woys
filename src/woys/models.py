@@ -121,7 +121,7 @@ def discover_models(models_dir: Path = MODELS_DIR) -> list[ModelEntry]:
 
 def find_by_name(name: str, models_dir: Path = MODELS_DIR) -> Path | None:
     """Resolve `name` against the model library. Match either the file stem
-    (e.g. `amitaro_v2_16k`) or the bare filename (with or without .onnx)."""
+    (e.g. `vctk_p226_v2_40k`) or the bare filename (with or without .onnx)."""
     target_stem = name[:-5] if name.endswith(".onnx") else name
     for entry in discover_models(models_dir):
         if entry.name == target_stem:

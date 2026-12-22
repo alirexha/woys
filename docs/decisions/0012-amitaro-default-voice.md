@@ -9,7 +9,7 @@ The install-time default voice is `amitaro_v2_16k.onnx`, fetched by
 
 ## Status
 
-`accepted`
+`superseded by 0014-vctk-p226-default-voice.md`
 
 ## Context
 
