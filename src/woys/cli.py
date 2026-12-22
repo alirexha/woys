@@ -264,7 +264,7 @@ def build_parser() -> argparse.ArgumentParser:
     # v0.8.0-rc2 - engine without the TUI. Same RealtimeEngine + same
     # InferenceClient subprocess spawn, but no Textual hijacking
     # stderr - useful for headless smoke testing the production path
-    # (shell iteration, CI, debugging the multiprocessing
+    # (CI, quick iteration, debugging the multiprocessing
     # layer). Behaves like `woys run --autostart` minus the
     # interactive UI: starts engine, prints status every second,
     # runs until SIGINT or --seconds elapses.
