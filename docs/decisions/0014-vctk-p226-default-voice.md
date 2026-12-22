@@ -26,11 +26,6 @@ The rules for the new voice:
 - The download has a fixed revision.
 - It is RVC v2 with pitch, as ONNX or as a `.pth` that `woys convert` reads.
 
-## Decision
-
-Default voice = `vctk_p226_v2_40k`, because its license and the source of its
-training speech are both open and both can be checked.
-
 ## Alternatives considered
 
 - **Keep `amitaro_v2_16k`.** Its terms do not cover woys.
@@ -73,7 +68,7 @@ the new one is not on the disk.
 - A user who never picked a voice hears a different one after the next install.
   The installer says so.
 
-## Re-litigation triggers
+## What would change this
 
 - The model's repository goes away or its license changes.
 - A listening test on real hardware says the voice is not good enough.

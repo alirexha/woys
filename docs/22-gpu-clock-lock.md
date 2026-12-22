@@ -1,25 +1,20 @@
-# 22 — GPU clock lock + torch separate-stream keepalive (v0.11.0)
+# GPU clock lock and keepalive
 
-The v0.10.0 retrospective (LESSONS §29-§30) located the dominant cause
-of audible cuts on this stack: NVIDIA's dynamic boost auto-deboosts the
-GPU during the engine's ~98 ms `mic_read` idle window between chunks,
-producing variable reboost-recovery cost on the next chunk's RVC
-inference. v0.11.0 ships two opt-in mitigations:
+On laptops, NVIDIA's dynamic boost lowers the GPU clock while the engine waits
+~98 ms for the next chunk of audio. The next inference then starts slowly, and
+that can cause audible cuts. Two optional features counter this:
 
-| feature      | what it does                                    | needs sudo? | replaces |
-|--------------|-------------------------------------------------|-------------|----------|
-| clock_lock   | `nvidia-smi -lgc <floor>,<ceiling>`             | yes         | -        |
-| keepalive    | `torch.cuda.Stream()` keepalive every 25 ms     | no          | rc3 ORT keepalive |
-| both         | clock_lock + keepalive                          | yes         | -        |
+| feature      | what it does                                    | needs sudo? |
+|--------------|-------------------------------------------------|-------------|
+| clock_lock   | `nvidia-smi -lgc <floor>,<ceiling>`             | yes         |
+| keepalive    | a tiny GPU operation every 25 ms                | no          |
+| both         | clock_lock + keepalive                          | yes         |
 
-Default off. User explicitly opts in via `gpu_anti_jitter_mode` in
+Both are off by default. Turn them on with `gpu_anti_jitter_mode` in
 `~/.config/woys/config.toml`.
 
-The v0.11.0 5-min harness shows **mode=both is the only setting that
-materially moves writer_jitter p99 toward the gate** — clock_lock
-alone or keepalive alone produce within-noise differences on this
-specific hardware (RTX 2070 Mobile, NVIDIA driver 595, ORT-CUDA
-1.22).
+On the test laptop (RTX 2070 Mobile, NVIDIA driver 595, ORT-CUDA 1.22) **only
+`both` makes a real difference**. One of them alone stays within the noise.
 
 ## Quick start
 
@@ -55,9 +50,9 @@ only sets up and tears down the virtual mic and never signals the
 engine process.
 
 The lock is **not** reverted on `SIGKILL` (`kill -9`) — the kernel
-delivers SIGKILL out-of-band and Python can't intercept. If the user
-ever sees the GPU stuck at a locked clock with no woys process
-running, run `sudo nvidia-smi -rgc` manually to release.
+delivers SIGKILL out-of-band and Python can't intercept. If the GPU stays at a
+locked clock with no woys process running, run `sudo nvidia-smi -rgc` to release
+it.
 
 The torch keepalive issues a 1024-element float32 `tensor.add(1.0)`
 (~50 µs of GPU work) every 25 ms on a CUDA stream separate from
@@ -144,46 +139,31 @@ both clock-lock modes need the passwordless entry.
   provides the constant workload demand needed to actually keep the
   clock at the floor.
 
-## Measured impact (RTX 2070 Mobile, 5-min synthetic harness)
+## Measured impact (RTX 2070 Mobile, 5 minutes of synthetic input, 0.15 s chunks)
 
-| metric                | off    | keepalive | clock_lock | both   | gate    |
-|-----------------------|-------:|----------:|-----------:|-------:|--------:|
-| writer_jitter p99 (ms)|   99.7 |      89.3 |      109.4 |   59.4 |   ≤ 30  |
-| inference avg (ms)    |   84.0 |      75.5 |       76.1 |   47.9 |   ≤ 52  |
-| inference p99 (ms)    |  154.9 |     152.5 |      152.6 |   97.3 |    -    |
-| rvc.run p99 (ms)      |  122.8 |     119.7 |      121.1 |   80.4 |    -    |
-| underrun rate (/s)    |   6.77 |      7.55 |       6.56 |   6.85 |   ≤ 0.5 |
-| GPU clocks p50 (MHz)  |   1710 |      1680 |       1680 |   1845 |    -    |
+| metric                | off    | keepalive | clock_lock | both   |
+|-----------------------|-------:|----------:|-----------:|-------:|
+| writer_jitter p99 (ms)|   99.7 |      89.3 |      109.4 |   59.4 |
+| inference avg (ms)    |   84.0 |      75.5 |       76.1 |   47.9 |
+| inference p99 (ms)    |  154.9 |     152.5 |      152.6 |   97.3 |
+| rvc.run p99 (ms)      |  122.8 |     119.7 |      121.1 |   80.4 |
+| underrun rate (/s)    |   6.77 |      7.55 |       6.56 |   6.85 |
+| GPU clocks p50 (MHz)  |   1710 |      1680 |       1680 |   1845 |
 
-Headline: **mode=both delivers ~40 % writer_jitter p99 reduction
-(99.7 → 59.4 ms) and the only configuration that holds the GPU at
-the lock floor (1845 MHz p50 vs ~1680 in all other modes).** Closes
-the inference_avg gate; doesn't yet close the writer_jitter or
-underrun gates. v0.11.0 ships as a partial release.
+`both` lowers the writer jitter p99 by ~40 % and is the only mode that holds the
+GPU at the lock floor (1845 MHz). The underrun rate did not change in this
+synthetic test. In a real call it dropped from 7.3 to 0.2 per second.
 
-## Why "both" works when neither alone does
+## Why only "both" works
 
-The clock lock alone tells the GPU "you may run at 1845 MHz". On a
-laptop with bursty workload, the GPU's boost mechanism still
-gates that decision on sustained utilization — and the engine's
-~50 ms RVC followed by ~100 ms idle isn't sustained enough to
-trigger the lock floor.
+The lock alone tells the GPU that it may run at 1845 MHz. With ~50 ms of work and
+then ~100 ms of waiting, the GPU is not busy enough to stay there.
 
-The torch keepalive alone provides constant 0.2 % GPU duty cycle.
-That's enough to register as activity but not enough to trigger
-the boost-up — the GPU treats the small workload as background
-noise and stays at its bursty-workload natural clock (~1680 MHz).
+The keepalive alone uses ~0.2 % of the GPU. That is activity, but not enough to
+raise the clock.
 
-Combined, the lock tells the GPU "1845 is acceptable" and the
-keepalive provides the continuous workload signal that says "we're
-busy enough to deserve it." The GPU sustains 1845 MHz floor,
-prevents the deboost-recovery cost on real RVC chunks.
-
-This is consistent with the v0.10.0 rc3/rc4 finding that GPU clock
-state is sensitive to sub-50 ms idle gaps; the rc3 ORT keepalive
-hit that threshold but contention on ORT's stream regressed the
-RVC tail. v0.11.0's torch keepalive on a separate stream avoids
-that contention while filling the gap.
+Together, the lock allows the clock and the keepalive keeps the GPU awake. The
+keepalive uses its own CUDA stream, so it does not get in the way of inference.
 
 ## How to disable
 

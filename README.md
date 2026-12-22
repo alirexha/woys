@@ -125,78 +125,49 @@ convert` exports it to `.onnx` for use with this engine. See
 
 ## Status (v0.17.0)
 
-v0.15.0 is a hardening release: a multi-area code review across
-**correctness, observability, UX, security, and legal hygiene**,
-with 213 findings and 80 fix commits over the v0.14.3 → v0.15.0
-span. It focused on robustness, not perf — so the latency / VRAM /
-cuts-per-minute numbers below carry forward unchanged from
-v0.12.4 / v0.14.x. See `CHANGELOG.md` § [0.15.0] for the full set
-of fixes and deferred items.
+woys works for daily use on the machine it was made on: a laptop with an RTX
+2070 Mobile and an i7-10750H. Other hardware has not been measured.
 
-Daily-use ready on RTX 2070 Mobile. The user's perceptual A/B
-test (Desktop WAV listening) ratified the v0.12.3 sweep top-1
-config as the new default profile in v0.12.4. Measured (still
-current in v0.15.0; the audit didn't move these):
+Measured there with the default settings:
 
-  * **cuts/min (TTS sustained content): 58.2** (was 78.0 in v0.11.0 — −25%)
-  * **autocorr@chunk_period: 0.000** (was 0.136 — chunk-period
-    rhythm entirely eliminated; the "train wagon on rails" pattern
-    is gone at the spectral level)
-  * **Total e2e latency: ~640 ms** (was ~540 ms; +100 ms
-    is the chunk_seconds=0.15 → 0.25 cost the user accepted in
-    exchange for clean output)
-  * **Underrun rate (real Telegram, mode=both): 0.2/sec** — unchanged
-    from v0.11.0; v0.12.4's improvements are spectral-clean rather
-    than throughput
+- **Delay from mic to output: ~640 ms.** Most of it is audio buffering: the
+  engine works on chunks of 0.25 s.
+- **Inference alone: 37.55 ms** on average for one second of audio, outside the
+  engine. The test in `tests/test_smoke_rvc_onnx.py` fails above 80 ms.
+- **Audible cuts: 58.2 per minute** in continuous synthetic speech. Most are
+  short clicks. They do not repeat in a rhythm (autocorrelation at the chunk
+  length: 0.000).
+- **GPU memory: ~1.35 GiB**, almost all of it for the foundation models.
 
-Headline feature still opt-in: `gpu_anti_jitter_mode = "both"` keeps
-the GPU's dynamic boost from auto-deboosting during the engine's
-mic_read idle window. Stock GPU specs only — no overclock, no
-power-limit changes, no firmware. Reverts on engine stop / SIGTERM
-/ SIGINT. Documented in `docs/22-gpu-clock-lock.md`.
+These numbers come from the earlier sample voice. The current one has not been
+measured on a GPU yet. `docs/05-perf.md` has the details.
 
-Configurations that minimise latency at the cost of more cuts (e.g.
-`chunk_seconds = 0.15`, the v0.11.0/v0.12.3-low-latency-tier defaults)
-remain available via `~/.config/woys/config.toml` for users who want
-that tradeoff.
+Two settings in `~/.config/woys/config.toml` change the balance:
+
+- `chunk_seconds = 0.15` lowers the delay to ~540 ms, with more cuts.
+- `gpu_anti_jitter_mode = "both"` keeps the GPU clock steady between chunks. On
+  the test laptop it cut the underruns in a real call from 7.3 to 0.2 per second
+  (measured with 0.15 s chunks). It is off by default because it needs a sudo
+  rule. It uses stock clocks only and is undone when the engine stops. See
+  `docs/22-gpu-clock-lock.md`.
 
 ## What it is
 
-A fork-and-trim of [w-okada/voice-changer](https://github.com/w-okada/voice-changer) (MIT) that strips the engine to RVC-only, replaces the web GUI with a Textual TUI, integrates a persistent virtual mic via PipeWire, and installs with `./install.sh`. The fork keeps RVC inference on ONNX Runtime CUDA EP and removes the Beatrice / MMVC / so-vits-svc / DDSP-SVC / Diffusion-SVC / EasyVC / LLVC engine paths along with all Windows/WSL/macOS code.
+woys is a fork of
+[w-okada/voice-changer](https://github.com/w-okada/voice-changer) (MIT), cut down
+to one job: RVC voices on Linux. It has a terminal interface instead of the web
+page, a virtual microphone through PipeWire that stays available, and one
+install script. The other voice engines and the Windows, WSL and macOS code are
+gone.
 
-## Goals (measured, not claimed)
+## Goals
 
-- **Inference floor `< 80 ms`** per chunk — the gate in
-  `tests/test_smoke_rvc_onnx.py::LATENCY_FLOOR_MS` (measured on
-  RTX 2070, ORT-CUDA, RVC v2 + RMVPE). v0.11.0 mode=both: ~45 ms
-  inference average in real Telegram session.
-- **End-to-end mic → output**: ~640 ms with the current (v0.12.4+)
-  defaults, which raised `chunk_seconds` from 0.15 to 0.25 for cleaner
-  output (see Status above). It was ~500-540 ms with the v0.8.0 /
-  v0.9.0 / v0.9.2 / v0.11.0 defaults (chunk 150 + inference ~45 +
-  native-pw output ~170 + PipeWire codec ~30). v0.9.0 switched the playback
-  backend to a native PipeWire client (closes the per-quantum gap
-  class from pw-cat); v0.9.1 expanded the ring-buffer slack to 191 ms
-  by default — a regression that added ~170 ms of echo without
-  fixing the audible cut class. **v0.9.2 reverts the slack default
-  to 0** (one PipeWire-quantum tolerance, ~21 ms slack);
-  `prefer_native_pw_buffer_ms` stays tunable. v0.10.0 added per-stage
-  instrumentation + a synthetic harness that located the dominant
-  cause of audible cuts: NVIDIA dynamic-boost auto-deboost during
-  the ~98 ms mic_read window between chunks. **v0.11.0 attacks that
-  with `gpu_anti_jitter_mode = "both"` (clock_lock + torch
-  separate-stream keepalive).** Default off; opt-in via config.toml.
-  See `docs/22-gpu-clock-lock.md` and `docs/05-perf.md` for the
-  rc-by-rc latency table.
-- Idle VRAM `< 500 MB` (currently misses at ~1.35 GiB — foundation
-  models dominate).
-- CPU `< 15 %` while active.
-- `./install.sh` is the single command; expect 5-15 minutes on a
-  fresh CachyOS box depending on download speed (the foundation
-  weights + sample voice are ~760 MB to download).
-
-See `docs/05-perf.md` for the actual measured numbers (some targets are
-currently missed; the path to closing the gap is documented).
+- Clean sound first, then a low delay. The delay should stay below ~700 ms, where
+  a conversation still feels normal.
+- NVIDIA GPU only, with ONNX Runtime. No CPU mode.
+- One command to install: `./install.sh`.
+- No silent failures: if the GPU, the virtual mic or a model is missing, woys
+  says so and stops.
 
 ## Hooking up apps
 
@@ -237,8 +208,7 @@ woys chain status    # shows modules, sources, ALSA-leak self-check
 woys chain teardown
 ```
 
-See `docs/23-rnnoise-chain.md` for the measured impact and the
-v0.13.0 → v0.13.3 history.
+See `docs/23-rnnoise-chain.md` for the measurements.
 
 ## Credits
 

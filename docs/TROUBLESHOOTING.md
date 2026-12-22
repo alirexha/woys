@@ -33,7 +33,7 @@ Then log out and log back in. Re-check with `pactl info | head -1`.
 
 ## "woys: command not found"
 
-`~/.local/bin/` isn't on your `$PATH`. On fish (CachyOS default):
+`~/.local/bin/` isn't on your `$PATH`. On fish:
 
 ```
 fish_add_path ~/.local/bin
@@ -96,9 +96,9 @@ cd ~/woys
 uv pip install --python ~/.local/share/woys/venv/bin/python -r requirements.txt
 ```
 
-## After upgrading to v0.6.5, my apps lost the input device
+## After upgrading from a very old version, my apps lost the input device
 
-In v0.6.5 the PipeWire source was renamed `vcclient-mic` → `woys-mic`.
+Before v0.6.5 the PipeWire source was called `vcclient-mic`. It is `woys-mic` now.
 Discord / CS2 / Telegram / Zoom / browsers — anything that pinned the
 input device by name — needs to be re-pointed at `woys-mic` once.
 
@@ -119,8 +119,7 @@ pactl unload-module $(pactl list short modules \
 systemctl --user restart woys-mic.service
 ```
 
-The v0.6.5+ engine pre-flights this on every `woys pw setup` so it
-shouldn't recur.
+`woys pw setup` also clears it.
 
 ## "woys-mic" doesn't appear in Discord/CS2
 
@@ -152,10 +151,9 @@ engine output is still audible on the system default sink (laptop
 speakers / headphones). Discord / CS2 also report `woys-mic` as
 silent.
 
-Cause: a stale `sink_name` in your config from before the v0.6.0
-rename. The internal sink was `VCClientCachySink` in v0.5.x and is
-`WoysSink` in v0.6.0+. The v0.6.0 migrator (before v0.6.4) didn't
-rewrite that key, so the engine asked `pw-cat` to play to a sink that
+Cause: a stale `sink_name` in your config from before v0.6.0.
+The internal sink was called `VCClientCachySink` then and is `WoysSink` now. The
+engine asked `pw-cat` to play to a sink that
 no longer exists. PipeWire silently fell back to the default sink.
 
 Quickest fix:
@@ -175,10 +173,8 @@ woys pw status
 woys
 ```
 
-If you upgrade to v0.6.4+ and re-run `./install.sh`, the migrator does
-this rewrite for you. The engine in v0.6.4+ also pre-flights — it
-refuses to start if `sink_name` doesn't resolve to a loaded sink, so
-this failure mode can't recur silently.
+Re-running `./install.sh` does this rewrite for you when it moves an old install.
+Current versions refuse to start if `sink_name` is not a loaded sink.
 
 ## Engine starts then stops with `last_error`
 
@@ -214,7 +210,7 @@ This usually means the pipeline is dropping audio (running below realtime).
 If that doesn't help, your GPU may be under heavy load from another app.
 Check `nvidia-smi` for other CUDA processes.
 
-## Voice is too quiet / too loud at the listener
+## Voice is too quiet / too loud for others
 
 woys doesn't apply gain — output level matches the voice model's
 training distribution. To boost output, raise the **WoysSink** sink
