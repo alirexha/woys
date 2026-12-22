@@ -1,13 +1,10 @@
 """Shared XDG_RUNTIME_DIR + secure `/tmp` fallback helper.
 
-pre-fix
-`tui/control.py:_runtime_dir` and `woys/instance_lock.py:_runtime_dir`
-both fell back to `/tmp/woys-{uid}` when `XDG_RUNTIME_DIR` was unset
-and called bare `mkdir(parents=True, exist_ok=True)` -- which inherits
-the process umask (typically 0022, i.e. world-traversable 0755).
-A co-resident attacker could pre-create or symlink the predictable
-`/tmp/woys-{uid}` path, positioning themselves around the control
-channel and the instance lock.
+The control socket and the instance lock share one resolver, because the `/tmp/woys-{uid}`
+fallback (when `XDG_RUNTIME_DIR` is unset) needs care: a bare `mkdir(parents=True,
+exist_ok=True)` inherits the process umask (typically 0022, i.e. world-traversable 0755),
+and another local user could pre-create or symlink that predictable path and position
+themselves around the control channel and the instance lock.
 
 Two code comments asserted the "symlink TOCTOU surface closes" --
 true ONLY on the XDG branch, false on the `/tmp` fallback. The
@@ -71,7 +68,7 @@ def safe_runtime_dir() -> Path:
     # to ignore it.
     if os.path.isabs(xdg):
         path = Path(xdg) / "woys"
-        # logind makes XDG_RUNTIME_DIR 0700, but the variable can be
+        # Logind makes XDG_RUNTIME_DIR 0700, but the variable can be
         # inherited from another user, so an existing `woys/` is checked
         # rather than trusted.
         try:
@@ -106,10 +103,9 @@ def _check_private_dir(path: Path, label: str) -> None:
     except OSError as e:
         raise UnsafeRuntimeDir(f"{label} {path}: cannot stat ({type(e).__name__}: {e})") from e
 
-    # Order: not-a-dir first (catches symlinks), then mode (the most
-    # likely real-world hit: an old umask-0022 dir from a pre-fix
-    # woys install), then owner (last because a wrong-owner directory
-    # is more likely an attacker than a user mistake).
+    # Order: not-a-dir first (catches symlinks), then mode (the most likely real-world hit:
+    # a dir created by a very old woys with umask 0022), then owner (last because a
+    # wrong-owner directory is more likely an attacker than a user mistake).
     if not stat.S_ISDIR(st.st_mode):
         raise UnsafeRuntimeDir(
             f"{label} {path}: not a directory "
@@ -151,10 +147,8 @@ def config_dir() -> Path:
          path (the XDG spec says a relative one must be ignored).
       3. `~/.config/woys/`.
 
-    Before this helper existed the config always lived at
-    `~/.config/woys/` regardless of XDG_CONFIG_HOME. If the XDG dir has
-    no config yet but that legacy location does, keep using the legacy
-    one so a user's saved settings and profiles don't vanish.
+    If the XDG dir has no config yet but `~/.config/woys/` does, keep using that one so a
+    user's saved settings and profiles don't vanish.
     """
     override = os.environ.get("WOYS_CONFIG_DIR")
     if override:

@@ -1,4 +1,4 @@
-"""Tests for the v0.3.0 model-library CLI surface."""
+"""Tests for the model-library CLI surface."""
 
 from __future__ import annotations
 

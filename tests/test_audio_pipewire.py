@@ -29,7 +29,7 @@ def _pactl_lists(short: str) -> list[str]:
 
 @pytest.mark.pipewire
 def test_ensure_pipewire_passes_on_host() -> None:
-    # conftest auto-skips when no PipeWire daemon is reachable; this test
+    # Conftest auto-skips when no PipeWire daemon is reachable; this test
     # then verifies ensure_pipewire() passes directly when one is.
     ensure_pipewire()
 
@@ -38,7 +38,7 @@ def test_ensure_pipewire_passes_on_host() -> None:
 def test_virtual_mic_round_trip() -> None:
     vm = VirtualMic()
 
-    # v0.6.6 - snapshot the host's pre-test state so we can restore it.
+    # Snapshot the host's pre-test state so we can restore it.
     # Before this guard, running pytest on a real desktop wiped the user's
     # active virtual mic - the test's final teardown left them without
     # `woys-mic` and Discord / CS2 lost their input device until the next
@@ -57,11 +57,8 @@ def test_virtual_mic_round_trip() -> None:
             assert state.sink_module_id is not None
             assert state.source_module_id is not None
 
-            # Verify Discord/CS2-visible names appear in pactl listings.
-            # v0.13.1 - match exact tab-separated name. Substring match
-            # was brittle once v0.13.0 added a `woys-mic-clean` source
-            # whose name contains `woys-mic` (the v0.6.5 / v0.12.x
-            # virtual-mic name).
+            # Verify Discord/CS2-visible names appear in pactl listings. Match the exact
+            # tab-separated name: `woys-mic-clean` also contains `woys-mic`.
             sources = _pactl_lists("sources")
             sinks = _pactl_lists("sinks")
 
@@ -118,11 +115,9 @@ def test_pipewire_error_on_missing_pactl(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_relabel_source_rolls_back_on_reload_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Pre-fix `relabel_source` unloaded woys-mic then reloaded with no
-    rollback, so a reload failure left woys-mic *destroyed* while
-    `chain.setup()` reported success (the v0.14.2 bug class). Post-fix a
-    reload failure recreates woys-mic from its captured original args and
-    raises a PipeWireError saying so."""
+    """A reload failure recreates woys-mic from its captured original args and raises a
+    PipeWireError saying so. Otherwise woys-mic would be gone while `chain.setup()` reports
+    success."""
     from audio import pipewire
 
     old_args = (
@@ -180,10 +175,9 @@ def test_relabel_source_succeeds_when_reload_ok(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_engine_warns_when_default_sink_is_woys_sink(monkeypatch: pytest.MonkeyPatch) -> None:
-    """If the system default sink is the woys sink the engine writes into,
-    desktop audio is hijacked (the v0.14.2 class). `start()`'s probe must
-    record a `last_error` warning -- not hard-fail, the engine still
-    converts voice fine."""
+    """If the system default sink is the woys sink the engine writes into, all desktop audio
+    goes there. `start()`'s probe must record a `last_error` warning, not hard-fail: the
+    engine still converts voice fine."""
     from audio import engine
 
     eng = engine.RealtimeEngine(engine.EngineConfig())
@@ -214,10 +208,9 @@ def test_engine_no_warning_when_default_sink_is_a_real_device(
 def test_run_pactl_forces_c_locale(monkeypatch: pytest.MonkeyPatch) -> None:
     """`_run_pactl` must run pactl under `LC_ALL=C`.
 
-    pactl output is localised; the parsers key off English tokens
-    (`Description: `, ...), so on a non-English `$LANG` every parse
-    silently misses and the device list comes back empty. Pre-fix
-    `_run_pactl` passed no `env=` override.
+    pactl output is localised; the parsers key off English tokens (`Description: `, ...), so
+    on a non-English `$LANG` every parse would silently miss and the device list would come
+    back empty.
     """
     from audio import pipewire
 

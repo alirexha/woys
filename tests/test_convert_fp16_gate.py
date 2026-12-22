@@ -1,17 +1,14 @@
 """post-export fp16 numerical quality gate.
 
-Pre-fix `convert_pth_to_onnx` with `--fp16` ran only `_validate_onnx_
-loads` (load + I/O names) -- the docstring admitted "v1 models often
-degrade" but nothing in the pipeline MEASURED the degradation. Users
-discovered fp16 quality regressions by ear, possibly mid-call.
+v1 models often degrade under fp16, and checking load + I/O names doesn't show it, so the
+export measures the difference.
 
-Post-fix the export:
-- runs a SECOND fp32 reference export to a tmp path;
-- calls `_fp16_quality_gate` to compute fp16-vs-fp32 SNR on a seeded
-  reference input;
-- prints SNR + a loud stderr warning when SNR < threshold;
-- emits a v1+fp16 advisory line (embChannels=256 is the v1 signature);
-- deletes the tmp fp32 reference whether the gate ran or failed.
+With `--fp16` the export:
+  - runs a SECOND fp32 reference export to a tmp path;
+  - calls `_fp16_quality_gate` to compute fp16-vs-fp32 SNR on a seeded reference input;
+  - prints SNR + a loud stderr warning when SNR < threshold;
+  - emits a v1+fp16 advisory line (embChannels=256 is the v1 signature);
+  - deletes the tmp fp32 reference whether the gate ran or failed.
 
 These tests stay fast: they mock ORT InferenceSession with stub
 sessions that return prepared output arrays. The slow / GPU
@@ -129,10 +126,8 @@ def test_fp16_quality_gate_emits_loud_warning_when_below_threshold(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Bug-class test: when fp16 differs from fp32 by enough that SNR
-    falls below the threshold, the gate emits a LOUD stderr warning
-    (containing the word 'WARNING' and the SNR value). Pre-fix nothing
-    measured the degradation at all."""
+    """When fp16 differs from fp32 by enough that SNR falls below the threshold, the gate
+    emits a LOUD stderr warning (containing the word 'WARNING' and the SNR value)."""
     from woys.convert import _fp16_quality_gate
 
     # Construct signals with a known SNR. Use a uniform-amplitude
@@ -305,9 +300,8 @@ def _make_fake_meta(emb_channels: int, f0: bool, sr: int = 48_000) -> Any:
 def test_convert_pth_to_onnx_calls_gate_when_fp16_true(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Structural pin: when fp16=True, convert_pth_to_onnx must run a
-    second fp32 reference export and call _fp16_quality_gate. Pre-fix
-    the gate did not exist."""
+    """Structural pin: when fp16=True, convert_pth_to_onnx must run a second fp32 reference
+    export and call _fp16_quality_gate."""
     from woys import convert as conv_mod
 
     pth = tmp_path / "voice.pth"

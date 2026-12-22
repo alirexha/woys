@@ -14,10 +14,8 @@ sin**4` power envelope that dips ~3 dB at midpoint; equal-power
 flat across the fade. Audible on fricatives / sibilants / phoneme
 transitions where fall_back fires most.
 
-The review-required test material (review line 896): "RMS of the
-crossfade region on two uncorrelated noise chunks + a fricative
-listener pass". The fricative pass is the maintainer's
-ears-verify task; the unit tests here cover the RMS math.
+The unit tests here cover the RMS math of the crossfade region on two uncorrelated noise
+chunks.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -142,22 +140,19 @@ def _run_independent_chunks(*, n_chunks: int, use_legacy_fade: bool, seed: int =
 
 
 def test_fallback_fires_when_chunks_are_independent() -> None:
-    """Sanity setup test: with independent per-chunk noise buffers,
-    SOLA's alignment search drops below threshold and falls back on
-    every chunk after the first. If this ever returns 0 the F-31-04
-    branch-selection tests below are silently never exercising the
-    equal-power path."""
+    """Sanity setup test: with independent per-chunk noise buffers, SOLA's alignment search
+    drops below threshold and falls back on every chunk after the first. If this ever
+    returns 0 the branch-selection tests below are silently never exercising the equal-power
+    path."""
     _, fb, _ = _run_independent_chunks(n_chunks=10, use_legacy_fade=False)
     assert fb >= 9, f"expected fall_back on ~every chunk past the first; got {fb}/9"
 
 
 def test_equal_power_preserves_power_better_than_equal_gain() -> None:
-    """F-31-04 review 'RMS of the crossfade region on two
-    uncorrelated noise chunks' (line 896). Compare integrated RMS
-    of the SOLA output between equal-power (production) and
-    equal-gain (legacy). The legacy path should be measurably
-    quieter -- the ~3 dB midpoint dip integrates to ~0.2 dB across a
-    chunk_seconds=0.25 / crossfade_ms=50 SOLA window."""
+    """Compare integrated RMS of the SOLA output between equal-power (production) and
+    equal-gain (legacy) on uncorrelated noise. The legacy path should be measurably quieter:
+    the ~3 dB midpoint dip integrates to ~0.2 dB across a chunk_seconds=0.25 /
+    crossfade_ms=50 SOLA window."""
     out_ep, fb_ep, _ = _run_independent_chunks(n_chunks=16, use_legacy_fade=False)
     out_eg, fb_eg, _ = _run_independent_chunks(n_chunks=16, use_legacy_fade=True)
     assert fb_ep == fb_eg, "fall_back count must be identical between A and B runs"
@@ -178,12 +173,10 @@ def test_equal_power_preserves_power_better_than_equal_gain() -> None:
 
 
 def test_aligned_branch_unchanged_by_commit_078() -> None:
-    """The aligned branch (when `fell_back == False`) still uses the
-    equal-GAIN Hann pair. Commit-078 must NOT touch correlated-content
-    behaviour. We feed SOLA the same input twice -- once with the
-    production flag on, once with legacy on -- and assert byte-
-    identical output, since on aligned content the legacy branch
-    path is taken in both cases."""
+    """The aligned branch (when `fell_back == False`) uses the equal-GAIN Hann pair. We feed
+    SOLA the same input twice, once with the production flag on, once with legacy on, and
+    assert byte-identical output, since on aligned content the same branch is taken in both
+    cases."""
     from audio import sola
 
     cfg = sola.SOLAConfig()

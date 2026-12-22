@@ -1,8 +1,7 @@
 """save_config creates the config directory 0700, as the file header says.
 
-Pre-fix `mkdir(parents=True, exist_ok=True)` used the default mode, so
-under the usual umask 022 `~/.config/woys` came out 0755 and other local
-users could list it, although the header promises a private 0700 dir.
+With mkdir's default mode and the usual umask 022, `~/.config/woys` would come out 0755 and
+other local users could list it, although the header promises a private 0700 dir.
 """
 
 from __future__ import annotations

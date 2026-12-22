@@ -1,13 +1,12 @@
-"""structural guard rails for uninstall.sh.
+"""Structural guard rails for uninstall.sh.
 
-Text checks pin the orderings the audit fixed, and `_run_uninstall` runs
-the real script in a sandbox HOME with stub systemctl / pactl on a PATH
-that holds nothing else (the same pattern as test_install_sh.py).
+Text checks pin the order of the steps, and `_run_uninstall` runs the real script in a
+sandbox HOME with stub systemctl / pactl on a PATH that holds nothing else (the same pattern
+as test_install_sh.py).
 
-Pre-fix uninstall.sh removed the venv before tearing down the chain, so
-`woys chain disable` could not run (the binary it would invoke was
-already gone) and an enabled woys-chain.service was left pointing at a
-deleted binary — re-firing failed on every login until manual cleanup.
+The chain must be torn down before the venv is removed: `woys chain disable` needs the
+binary, and an enabled woys-chain.service that points at a deleted binary would fail on
+every login.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -73,9 +72,8 @@ def _run_uninstall(
 
 
 def test_uninstall_keeps_voice_models_by_default(tmp_path: Path) -> None:
-    """~/.local/share/woys/models is where users put their own voices
-    (docs/MODELS.md). Pre-fix a plain ./uninstall.sh deleted it without
-    asking, although TROUBLESHOOTING's reset recipe said it was kept."""
+    """~/.local/share/woys/models is where users put their own voices (docs/MODELS.md). A
+    plain ./uninstall.sh must not delete it without asking."""
     rc, out, home = _run_uninstall(tmp_path)
     assert rc == 0, out
     app = home / ".local" / "share" / "woys"
@@ -91,8 +89,8 @@ def test_uninstall_purge_models_removes_the_app_dir(tmp_path: Path) -> None:
 
 
 def test_uninstall_removes_the_native_helper(tmp_path: Path) -> None:
-    """install.sh installs ~/.local/bin/woys-pw-out. Pre-fix uninstall left
-    it on PATH, where the engine picks it up first on a later reinstall."""
+    """install.sh installs ~/.local/bin/woys-pw-out; left on PATH, the engine would pick it
+    up first on a later reinstall."""
     rc, out, home = _run_uninstall(tmp_path)
     assert rc == 0, out
     assert not (home / ".local" / "bin" / "woys-pw-out").exists()

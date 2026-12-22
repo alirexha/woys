@@ -1,9 +1,8 @@
 """`woys chain disable` must not delete the unit when systemctl failed.
 
-It used to ignore the `systemctl --user disable --now` result, delete the
-unit file anyway and print "disabled + removed" with exit 0 -- over SSH
-with no user bus that left the service running and a dangling
-default.target.wants symlink with no unit file behind it.
+If the `systemctl --user disable --now` result is ignored and the unit file deleted anyway
+(e.g. over SSH with no user bus), the service keeps running and a dangling
+default.target.wants symlink stays behind.
 """
 
 from __future__ import annotations

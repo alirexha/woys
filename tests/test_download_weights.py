@@ -1,8 +1,8 @@
 """Contract tests for scripts/download_weights.py.
 
-These guard the corr-001 class of bug: the engine defaults to a foundation
-file the installer doesn't fetch. The test asserts every model the engine
-loads at startup is also produced by `download_weights.WEIGHTS`.
+The engine must never default to a foundation file the installer doesn't fetch. The test
+asserts every model the engine loads at startup is also produced by
+`download_weights.WEIGHTS`.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -52,9 +52,9 @@ def engine_defaults():
 
 
 def test_weights_dict_covers_engine_defaults(download_weights, engine_defaults) -> None:
-    """The corr-001 contract: download_weights.WEIGHTS and VOICE_NAME must cover every
-    file that EngineConfig defaults reach for at startup. If you add a new
-    foundation model to the engine, you MUST add it here."""
+    """download_weights.WEIGHTS and VOICE_NAME must cover every file that EngineConfig
+    defaults reach for at startup. If you add a new foundation model to the engine, you MUST
+    add it here."""
     weights_names = {*download_weights.WEIGHTS, download_weights.VOICE_NAME}
     missing = []
     for label, name in engine_defaults.items():
@@ -127,8 +127,8 @@ class _FakeResponse:
 
 
 def test_sha256_table_is_populated_for_every_foundation_weight(download_weights) -> None:
-    """F-merged-003: the table used to ship EMPTY, making the SHA256 check
-    dead code. Every weight in WEIGHTS must now have a pinned hash."""
+    """Every weight in WEIGHTS must have a pinned hash; without one the SHA256 check does
+    nothing."""
     missing = set(download_weights.WEIGHTS) - set(download_weights.WEIGHTS_SHA256)
     assert not missing, f"WEIGHTS_SHA256 is missing entries for: {missing}"
     for name, h in download_weights.WEIGHTS_SHA256.items():
@@ -138,9 +138,8 @@ def test_sha256_table_is_populated_for_every_foundation_weight(download_weights)
 
 
 def test_fetch_raises_on_sha_mismatch(download_weights, tmp_path, monkeypatch) -> None:
-    """A download whose bytes do not match the pinned SHA256 must raise and
-    leave no file behind. Pre-fix (empty table) verification was skipped and
-    `fetch()` renamed the corrupt `.part` into place -- no raise."""
+    """A download whose bytes do not match the pinned SHA256 must raise and leave no file
+    behind."""
     monkeypatch.setattr(
         download_weights.urllib.request,
         "urlopen",
@@ -189,8 +188,8 @@ def test_fetch_skip_verify_bypasses_the_gate(download_weights, tmp_path, monkeyp
 def test_fetch_redownloads_a_cached_file_that_fails_the_hash(
     download_weights, tmp_path, monkeypatch
 ) -> None:
-    """Pre-fix an existing file was trusted as-is ("[skip] already cached"),
-    so a truncated or tampered weight survived every re-install."""
+    """An existing file is verified too, so a truncated or tampered weight doesn't survive a
+    re-install."""
     good = b"the real weight bytes"
     monkeypatch.setitem(
         download_weights.WEIGHTS_SHA256, "rmvpe_wrapped.onnx", hashlib.sha256(good).hexdigest()
@@ -236,7 +235,7 @@ class _BrokenResponse(_FakeResponse):
 def test_fetch_removes_the_partial_file_when_the_download_fails(
     download_weights, tmp_path, monkeypatch
 ) -> None:
-    """Pre-fix a network error mid-download left <name>.part behind."""
+    """A network error mid-download must not leave <name>.part behind."""
     monkeypatch.setattr(
         download_weights.urllib.request,
         "urlopen",

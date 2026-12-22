@@ -10,8 +10,8 @@ PartOf=sound.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/env woys pw setup
-# assert the virtual mic is actually
-# healthy after setup (woys-mic present, system default sink not a woys
+# Assert the virtual mic is actually healthy after setup (woys-mic present,
+# system default sink not a woys
 # null-sink, no ALSA leak links). A failed ExecStartPost makes the unit
 # `failed` instead of a green `active (exited)` that hides broken audio.
 ExecStartPost=/usr/bin/env woys chain status --check

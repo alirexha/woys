@@ -1,50 +1,40 @@
 # Performance numbers
 
-## v0.2.0 (2026-05-04, this run)
+All numbers are wall-clock measurements from one machine. The sample voice at that
+time was `amitaro_v2_16k`. The current one, `vctk_p226_v2_40k`, has not been
+measured on a GPU yet.
 
-| Metric | v0.1.1 actual | v0.2.0 actual | v0.2.0 brief target | Review |
-|---|---:|---:|---:|---|
-| Warm `avg_total_ms` (chunk=0.1, SOLA on) | ~280 ms (chunk=0.25) | **30.48 ms** | < 120 ms | **HIT** |
-| Warm `avg_inference_ms` | ~60 ms | **30.31 ms** | n/a | improved |
-| GPU memory used (process) | 1356 MiB | **1348 MiB** | < 700 MiB | **MISS** (see §6) |
-| CPU active (parent process) | ~26 % | **31.9 %** | < 18 % | **MISS** (see §6) |
-
-Hard fail thresholds (`> 200 ms`, `> 1.0 GiB`, `> 22 %`) — only the e2e
-threshold is comfortably cleared. VRAM and CPU are above hard-fail because
-the underlying model architecture hasn't changed; v0.3.0 work targets these.
-
-Methodology: `woys run --autostart` for 10.5 s. First 2.5 s are
-discarded as warm-up (cudnn autotune settles by then). Rolling-32 average
-captured during the next 8 s.
-
-
-
-Measured on this CachyOS machine; reproducible via the scripts called out per
-section. All numbers are wall-clock, no estimates. Brief targets:
-
-| Metric           | Target  |
-|------------------|---------|
-| End-to-end e2e   | < 80 ms |
-| Idle VRAM        | < 500 MB |
-| CPU active       | < 15 %  |
-
-## 1. Hardware / software baseline
+## 1. Hardware and software
 
 - **CPU:** Intel i7-10750H (6c/12t)
-- **GPU:** NVIDIA RTX 2070 (driver `595.71.05`, CUDA system pkg `13.2.1`)
-- **Kernel:** `7.0.3-1-cachyos`
+- **GPU:** NVIDIA RTX 2070 Mobile (driver `595.71.05`)
+- **Kernel:** `7.0.3`
 - **Audio:** PipeWire `1.6.4` + `pipewire-pulse` 15.0.0
-- **Python:** 3.11.15 (isolated venv)
-- **ML stack:** `torch==2.5.1+cu124` · `onnxruntime-gpu==1.22.0` · cuDNN `9.1.0` (pip-shipped via `nvidia-cudnn-cu12`)
+- **Python:** 3.11.15
+- **ML stack:** `torch==2.5.1+cu124`, `onnxruntime-gpu==1.22.0`, cuDNN `9.1.0`
 
-## 2. In-process inference latency
+## 2. The whole path, with the default settings
 
-Source: `tests/test_smoke_rvc_onnx.py` (also exposed as `scripts/smoke_rvc_onnx.py`).
+| Metric | Value |
+|---|---:|
+| Delay from mic to output | ~640 ms |
+| Cuts per minute, continuous synthetic speech | 58.2 |
+| Autocorrelation at the chunk length (0 = no rhythm) | 0.000 |
+| GPU memory | ~1.35 GiB |
 
-Pipeline: `audio (1 s @ 16 kHz) → contentvec-f.onnx → rmvpe_wrapped.onnx → amitaro_v2_16k.onnx → audio`.
-(`amitaro_v2_16k` was the sample voice when this was measured. Nobody has measured
-the current one, `vctk_p226_v2_40k`, on a GPU yet.)
-This measures inference cost only — no audio I/O, no SOLA crossfade, no resampling.
+With `chunk_seconds = 0.15`, `sola_search_ms = 4.0`, `sola_crossfade_ms = 30.0`
+and `sola_context_ms = 100.0` the delay is ~540 ms, with 66.6 cuts per minute and
+an autocorrelation of 0.067.
+
+The effect of `gpu_anti_jitter_mode` is measured in
+[22-gpu-clock-lock.md](22-gpu-clock-lock.md), the RNNoise chain in
+[23-rnnoise-chain.md](23-rnnoise-chain.md).
+
+## 3. Inference only
+
+Source: `tests/test_smoke_rvc_onnx.py` (also `scripts/smoke_rvc_onnx.py`). One
+second of audio at 16 kHz goes through ContentVec, RMVPE and the RVC voice. No
+audio I/O, no crossfade, no resampling.
 
 ```
 ORT 1.22.0 · CUDA EP active (CUDAExecutionProvider on RTX 2070)
@@ -54,13 +44,10 @@ e2e latency over 10 iters (mean ± stdev):  37.55 ± 10.18 ms  (min 28.84, max 5
   amitaro_v2_16k     : 13.86 ms
 ```
 
-The minimum of 28.84 ms is the steady-state floor; the spread to 51.93 ms is
-mostly first-iteration kernel selection variance after warm-up.
+28.84 ms is the steady state. The spread up to 51.93 ms is mostly kernel selection
+in the first runs.
 
-## 3. Latency vs chunk size
-
-Source: `scripts/smoke_rvc_onnx.py` re-run with shrinking chunks (or
-`scripts/bench_chunks.py` if you'd like a one-liner script).
+## 4. Inference time against chunk size
 
 ```
 chunk_ms  samples   mean_ms   std_ms   min_ms   max_ms   ×realtime
@@ -74,137 +61,48 @@ chunk_ms  samples   mean_ms   std_ms   min_ms   max_ms   ×realtime
     60      960      21.37     0.29    20.95    21.93     2.8×
 ```
 
-**Key finding:** inference time is roughly *constant* (≈22 ms) across chunk sizes
-from 60-250 ms. Below ~120 ms, kernel-launch overhead and minimum-input-frame
-constraints dominate over the actual matmul cost. Larger chunks give better
-realtime headroom but worse e2e latency in practice.
+Inference takes about the same time (≈22 ms) for chunks from 60 to 250 ms. Below
+~120 ms the fixed costs dominate. In the real-time engine the same work takes
+longer, because its threads share the Python interpreter lock.
 
-**Sweet spot for woys:** `chunk_seconds = 0.10-0.15` (100-150 ms input
-buffering plus ~22 ms inference plus ~10 ms PipeWire I/O = ~132-182 ms total).
+## 5. Where the delay comes from
 
-The plan's <80 ms target requires chunks ≤ ~50 ms, which falls below contentvec's
-minimum-input window. Achieving the target without rewriting the contentvec ONNX
-graph (out of scope per the plan) requires careful per-chunk overlap-add (SOLA
-crossfade) — a Phase 5+ task beyond the minimum bar of "verifiable working
-inference at sustainable latency".
+- **Chunk length.** The engine waits for a full chunk (0.25 s) before it can
+  start. ContentVec needs ~80-150 ms of input for stable features, so very short
+  chunks sound worse.
+- **Output buffer.** `output_latency_ms = 280` absorbs uneven write times. Lower
+  values caused audible cuts in voice calls.
+- **Inference and PipeWire** make up the rest.
 
-## 4. Acoustic loopback (one-way mic→sink)
+## 6. Where the memory goes
 
-Source: `scripts/bench_loopback.py`. Methodology — `pacat` plays an impulse into
-`WoysSink`; `parec --device=woys-mic` captures simultaneously; we
-locate the impulse in the capture and report the wall-clock delta.
+- contentvec-f.onnx fp32: ≈ 700 MiB
+- rmvpe_wrapped.onnx fp32: ≈ 400 MiB
+- one RVC voice, fp32: ≈ 150 MiB
+- ONNX Runtime and cuDNN work space: ~100 MiB
 
-This bench measures everything the user actually hears: PipeWire scheduling +
-loopback graph + parec/pacat buffers (note: it does *not* include the host-mic
-capture latency — add ~5-15 ms for that in real Discord usage).
+`woys fp16-convert` makes an fp16 RMVPE, which the engine then uses. It saves
+262 MiB (1356 → 1094 MiB).
 
-> **Note (Phase 5):** the acoustic loopback script (`scripts/bench_loopback.py`)
-> is scaffolded but the subprocess timing alignment is fragile — `pacat` and
-> `parec` race to start, so the reported one-way delay is sensitive to
-> scheduler jitter. **In-process measurements (§2-3 above) are the authoritative
-> latency numbers for now.** A future revision should sync via a known marker
-> tone in both streams instead of comparing wall clocks across processes. For
-> reference, when this method works: PipeWire null-sink → remap-source loopback
-> alone is ~5-15 ms on this kernel; add the engine's per-chunk inference time
-> from §3 for the with-engine total.
+## 7. ONNX Runtime settings
 
-## 5. Engine warm-state — measured (the real-world numbers)
+`src/audio/sessions.py` sets them:
 
-Source: live engine run at `chunk_seconds=0.25` for 8 s after a 2 s warm-up
-window so cudnn autotune is past us.
+- `ORT_ENABLE_ALL` turns on every graph optimizer.
+- `cudnn_conv_algo_search = EXHAUSTIVE` times the convolution algorithms once per
+  input length and keeps the fastest. The warm-up at engine start pays for that.
+- `arena_extend_strategy = kSameAsRequested` grows the memory arena only by what
+  is needed.
 
-```
-chunks_processed (warm rolling 32) : ~25 chunks
-avg_inference_ms                   : 60.71 ms
-avg_total_ms (incl. mic-read wait) : 260.99 ms
-gpu memory used                    : 1356 MiB
-cpu (parent process)               : ~26 %
-```
+Tried without a gain:
 
-The model VRAM footprint (≈ 1.35 GiB) breaks down roughly as:
-- contentvec-f.onnx fp32 (≈ 700 MiB resident)
-- rmvpe_wrapped.onnx fp32 (≈ 400 MiB)
-- amitaro_v2_16k.onnx fp32 (≈ 150 MiB)
-- ORT/CUDA arenas + cudnn workspace (~100 MiB)
+- **IOBinding** (keeping tensors on the GPU between the models): -1.6 % and
+  -0.8 % at chunks of 0.15 s and 0.10 s, which is within noise.
+- **TensorRT:** wrong output for RVC. See
+  [decision 0001](decisions/0001-ort-vs-tensorrt.md).
 
-### Targets vs reality (honest)
+## 8. Acoustic loopback
 
-| Metric           | Target  | Measured       | Status |
-|------------------|---------|----------------|--------|
-| End-to-end e2e   | < 80 ms | **~280 ms** (chunk + infer + I/O) | **MISS** |
-| Inference only   | n/a     | 30-40 ms (cold→warm)              | strong |
-| Idle VRAM        | < 500 MB | ~1.35 GiB                        | **MISS** |
-| CPU active       | < 15 %  | ~26 % @ chunk=0.25                 | **MISS** |
-
-### Why the misses (and what would close them)
-
-- **e2e 280 ms vs target 80 ms**: most of the 280 ms is the audio-buffering
-  block (`chunk_seconds=0.25` = 250 ms input wait). RVC contentvec needs ~80-150 ms
-  of input to produce stable f0/feats; smaller chunks degrade pitch quality.
-  Closing this gap means SOLA-style overlap-add with smaller hop sizes (out of
-  scope for Phase 5; the plan permits this kind of audio chunk-size tuning).
-- **VRAM 1.35 GiB vs 500 MB**: contentvec-f and RMVPE are both ~350 MB on disk
-  fp32 ONNX. Closing this gap means quantizing or fp16-exporting both — a
-  Phase 5+ task and depends on RVC v2 maintaining quality through fp16 inference
-  on Turing (RTX 2070).
-- **CPU 26 % vs 15 %**: the linear resample loop is fast (~0.1 ms) but the
-  per-chunk Python orchestration (sounddevice read, np conversions, GIL release
-  during ORT calls) eats the rest. Some of this is unavoidable Python overhead;
-  the rest could be IO-bound to the GPU via ORT IOBinding (not yet wired —
-  another Phase 5+ task).
-
-The plan explicitly forbids the *big* optimizations (rewriting in C++/Rust,
-custom CUDA kernels, replacing ORT, model distillation), so closing the gap
-fully would mean SOLA + IO binding + fp16 export, all within scope, all
-deferred for follow-up sessions.
-
-## 6. SessionOptions tuning applied
-
-In `_make_session()` (used by both the smoke test and the runtime engine):
-
-```python
-so = ort.SessionOptions()
-so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-so.log_severity_level = 3
-providers = [
-    ("CUDAExecutionProvider", {
-        "device_id": 0,
-        "arena_extend_strategy": "kNextPowerOfTwo",
-        "cudnn_conv_algo_search": "EXHAUSTIVE",
-        "do_copy_in_default_stream": True,
-    }),
-    "CPUExecutionProvider",
-]
-```
-
-Notes on each:
-- `ORT_ENABLE_ALL` enables every graph optimizer pass.
-- `cudnn_conv_algo_search=EXHAUSTIVE` autotunes the conv kernel selection on
-  the first runs. There's a one-shot warm-up cost (~50-100 ms) which we eat
-  during model load. Subsequent calls are fast.
-- `arena_extend_strategy=kNextPowerOfTwo` reduces fragmentation.
-- `do_copy_in_default_stream=True` avoids creating a side-band stream when our
-  use is single-threaded inference.
-
-Tuning we have *not* applied yet (Phase 5+ if more headroom needed):
-
-- **IOBinding** to keep tensors GPU-resident across the cv→rmvpe→rvc handoff.
-  Could save ~5-10 ms of host-device copies. Not a 5x win; deferred.
-- **TensorRT EP**. Available in the wheel, but TensorRT runtime libs aren't
-  pip-shipped — we'd need a heavy CUDA toolchain install. Falls back to CPU
-  silently, which is *worse* than CUDA EP. Disabled.
-- **fp16 / TF32**. The amitaro v2 16k model is fp32-only ONNX export. A
-  re-export with `--fp16` would help marginally on RTX 2070 (Turing) but isn't
-  free; deferred.
-
-## 7. The FORBIDDEN list (per brief §12)
-
-Not attempted, and not planned:
-- ❌ Rewriting RVC inference in C++ / Rust
-- ❌ Custom CUDA kernels
-- ❌ Replacing ONNX Runtime
-- ❌ Model distillation
-- ❌ Anything with > 4 hours of dev for marginal gains
-
-The remaining headroom (e.g. SOLA + IOBinding) goes into Phase 5+ polish if a
-follow-up session is scoped for it.
+`scripts/bench_loopback.py` plays an impulse into `WoysSink` and records
+`woys-mic`. Its result depends on which of the two programs starts first, so do
+not rely on it for exact numbers.

@@ -1,11 +1,9 @@
 #!/usr/bin/env python
 """Probe writer-thread per-stage timing in isolation from the engine.
 
-Background: rc5's `woys diag` reports `writer_jitter_ms = 62 ms` at
-chunk_seconds=150 ms cadence + `xruns ≈ 1.8 / s` even though
-`overrun_ratio = 0.000` (engine inference fits in budget). The bug is
-between "inference complete" and "pacat receives chunk." Three
-suspects:
+Background: a high `writer_jitter_ms` (e.g. 62 ms at a 150 ms chunk cadence) with xruns,
+although `overrun_ratio = 0.000` (engine inference fits in budget), points to the path
+between "inference complete" and "pacat receives chunk." Three suspects:
 
   1. The engine→writer queue (`q.put_nowait` / `q.get(timeout=0.1)`)
   2. The pacat stdin pipe write (write() + flush())
@@ -240,7 +238,7 @@ def main() -> int:
         "--compare-pipe-sizes",
         action="store_true",
         help="Run twice - once with default pipe size, once with 1 MB - "
-        "to A/B test whether F_SETPIPE_SZ is the candidate rc6 fix.",
+        "to test whether F_SETPIPE_SZ helps.",
     )
     args = parser.parse_args()
 

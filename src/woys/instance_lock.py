@@ -1,10 +1,8 @@
-"""v0.14.0 (area 17 / C009): single-instance file lock.
+"""Single-instance file lock.
 
-Pre-v0.14.0 there was no instance-level lock. Two concurrent `woys run`
-or `woys engine` invocations both unlinked each other's
-`$XDG_RUNTIME_DIR/woys/control.sock` and bound their own; both engines
-also wrote into WoysSink simultaneously, so listeners heard out-of-phase
-double-converted audio. Phase 1 area-17 F17.7 reproduced the corruption.
+Without a lock, two concurrent `woys run` or `woys engine` invocations unlink each other's
+`$XDG_RUNTIME_DIR/woys/control.sock` and bind their own, and both engines write into
+WoysSink simultaneously, which is heard as out-of-phase double-converted audio.
 
 This module provides a context manager that takes an exclusive flock on
 `$XDG_RUNTIME_DIR/woys/instance.lock` (or `/tmp/woys-{uid}/instance.lock`
@@ -45,13 +43,9 @@ def _runtime_dir() -> Path:
     """Pick the same dir that tui.control uses for the socket so the
     lock and the socket live next to each other.
 
-    delegates to
-    `woys.xdg.safe_runtime_dir`, which enforces `mode=0700, exist_
-    ok=False` on the `/tmp` fallback creation and lstat-refuses any
-    pre-existing fallback that's not owned by us with strict mode.
-    Pre-fix the comment falsely claimed the fallback's mode was
-    "protected by the caller in tui/control.py" -- a contract
-    chain because `tui/control.py` set no mode either.
+    Delegates to `woys.xdg.safe_runtime_dir`, which enforces `mode=0700, exist_ok=False` on
+    the `/tmp` fallback creation and lstat-refuses any pre-existing fallback that's not
+    owned by us with strict mode.
     """
     from woys.xdg import safe_runtime_dir
 
@@ -70,8 +64,8 @@ def acquire_instance_lock() -> Iterator[Path]:
     OR when the holding process dies (kernel closes the fd).
     """
     runtime_dir = _runtime_dir()
-    # safe_runtime_dir() already created the dir with mode 0700; no
-    # post-creation mkdir needed here. F-32-02.
+    # safe_runtime_dir() already created the dir with mode 0700; no post-creation mkdir
+    # needed here.
     lock_path = runtime_dir / "instance.lock"
 
     # O_RDWR so we can write our PID after acquiring; O_CREAT so the
@@ -96,7 +90,7 @@ def acquire_instance_lock() -> Iterator[Path]:
         try:
             yield lock_path
         finally:
-            # flock is released when fd closes; explicit unlock is a
+            # Flock is released when fd closes; explicit unlock is a
             # belt-and-braces no-op.
             with contextlib.suppress(OSError):
                 fcntl.flock(fd, fcntl.LOCK_UN)

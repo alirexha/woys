@@ -1,9 +1,7 @@
 """The config dir honors WOYS_CONFIG_DIR and XDG_CONFIG_HOME.
 
-Pre-fix `tui/config.py` hardcoded `Path.home() / ".config" / "woys"` while its
-own file header said `$XDG_CONFIG_HOME/woys/config.toml`, and `woys chain`
-already honored XDG_CONFIG_HOME -- so a user with a custom XDG_CONFIG_HOME
-got the chain unit in one tree and config.toml in another.
+config.toml must live in the same tree as the chain unit when a user sets a custom
+XDG_CONFIG_HOME.
 
 Each case runs in a fresh interpreter with HOME and the XDG/WOYS variables set
 explicitly: the value under test is the one `tui.config` computes at import,
@@ -74,7 +72,7 @@ def test_existing_legacy_config_is_kept_when_xdg_dir_is_new(tmp_path: Path) -> N
 
 
 def test_suite_never_resolves_the_real_config() -> None:
-    """conftest points WOYS_CONFIG_DIR at a temp dir before any test module
+    """Conftest points WOYS_CONFIG_DIR at a temp dir before any test module
     imports tui.config, so even an import-time binding of CONFIG_FILE lands
     outside the real ~/.config/woys."""
     import tui.config as cfg_mod

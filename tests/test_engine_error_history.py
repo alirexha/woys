@@ -1,22 +1,14 @@
-"""bounded timestamped thread-safe error
+"""Bounded timestamped thread-safe error
 ring on `EngineStats`.
 
-Pre-fix `last_error: str | None` was a single clobberable string with
-~28 write sites across 6 threads, no lock, no history. A real failure
-cascade (`subprocess died -> sessions reloading -> pacat respawn
-failed`) overwrote `last_error` repeatedly so the user saw only the
-LAST symptom in `woys diag`. The codebase already knew about the
-problem -- engine.py:868 calls out sessions "with only last_error
-(easily clobbered) as evidence"; engine.py:3207-3208 deliberately
-routes the watchdog message to a SEPARATE `helper_exit_reasons` list
-"rather than clobber last_error wholesale". Acknowledged-but-
-ungeneralized.
+`last_error` is a single string written from many places in 6 threads. In a failure cascade
+(`subprocess died -> sessions reloading -> pacat respawn failed`) it only holds the LAST
+symptom, so the engine also keeps a history.
 
-Post-fix: a `deque(maxlen=20)` of `(monotonic_ts, thread_name, msg)`
-on `EngineStats.error_history`, written by `RealtimeEngine.record_
-error()` under `_stats_lock`. `last_error` stays as a
-back-compat mirror of the newest entry. `recent_errors(n)` returns
-the latest N entries for `woys diag` / TUI consumption.
+A `deque(maxlen=20)` of `(monotonic_ts, thread_name, msg)` on `EngineStats.error_history`,
+written by `RealtimeEngine.record_error()` under `_stats_lock`. `last_error` mirrors the
+newest entry. `recent_errors(n)` returns the latest N entries for `woys diag` / TUI
+consumption.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -56,10 +48,8 @@ def test_record_error_appends_to_history_and_mirrors_last_error() -> None:
 
 
 def test_error_history_caps_at_20_entries() -> None:
-    """deque(maxlen=20) -- a long-running session with many failures
-    must NOT grow without bound. Pre-fix `helper_exit_reasons` did this
-    by hand with `if len > 10: pop(0)`; deque(maxlen) is the cleaner
-    primitive."""
+    """deque(maxlen=20): a long-running session with many failures must NOT grow without
+    bound."""
     from audio import engine
 
     eng = engine.RealtimeEngine(engine.EngineConfig())
@@ -94,12 +84,8 @@ def test_recent_errors_returns_latest_n_entries() -> None:
 
 
 def test_record_error_from_two_threads_within_1ms_retains_both() -> None:
-    """Bug-class test (the review's stated test). Two threads push
-    errors from each other within a millisecond. Pre-fix `last_error`
-    is a single string -- thread B's write OVERWRITES thread A's, so
-    the user diagnosing a cascade sees only one symptom. Post-fix the
-    ring retains BOTH entries with their own timestamps and thread
-    names."""
+    """Two threads push errors within a millisecond of each other. The ring retains BOTH
+    entries with their own timestamps and thread names."""
     from audio import engine
 
     eng = engine.RealtimeEngine(engine.EngineConfig())
@@ -122,8 +108,7 @@ def test_record_error_from_two_threads_within_1ms_retains_both() -> None:
 
     history_msgs = [e[2] for e in eng.stats.error_history]
     assert "err from A" in history_msgs, (
-        "F-merged-015 bug-class: thread A's error must be retained "
-        "even though thread B raced to push one too"
+        "thread A's error must be retained even though thread B raced to push one too"
     )
     assert "err from B" in history_msgs, "same for thread B"
     assert len(eng.stats.error_history) == 2

@@ -1,4 +1,4 @@
-"""Phase C tests - `woys convert <pth>`.
+"""Tests for `woys convert <pth>`.
 
 Heavy: actually exports a small RVC checkpoint to ONNX. Skipped when the
 fixture .pth is missing (no model download in CI / dry-runs).

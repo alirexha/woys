@@ -1,9 +1,7 @@
 """`.vcprofile` import must not silently replace a local profile.
 
-The profile name comes from the shared file (`meta.profile_name`).
-Pre-fix, importing someone's `main.vcprofile` overwrote the user's own
-`main` profile -- pitch, model path and every other field -- with no
-prompt, and the CLI just printed "saved profile 'main'".
+The profile name comes from the shared file (`meta.profile_name`). Importing someone's
+`main.vcprofile` must not overwrite the user's own `main` profile without a prompt.
 """
 
 from __future__ import annotations

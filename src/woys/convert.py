@@ -63,26 +63,18 @@ def _user_trusts_pickle(flag: bool) -> bool:
     """Has the user explicitly opted into unsafe pickle loading FOR
     THIS CALL?
 
-    pre-fix this also honored
-    `WOYS_YES_I_TRUST_THE_PICKLE=1` from the environment. The env-var
-    path collapsed per-invocation consent to per-environment-lifetime
-    consent: set once in a shell rc, it auto-trusted EVERY
-    `woys convert` -- including batch flows like
-    `voice_library_import.py` that iterate ~9 third-party models.
-    `weights_only=False` is genuine arbitrary-code-execution, so the
-    silent expansion of "trust this file" to "trust every file
-    forever" was an unacceptable consent regression.
+    Consent is per call. An environment variable would be set once in a shell rc and then
+    trust EVERY later `woys convert`, including batch runs over many third-party models, and
+    `weights_only=False` is genuine arbitrary-code-execution.
 
-    Post-fix the only consent path is the per-invocation
-    `--yes-i-trust-the-pickle` CLI flag. Batch callers pass the flag
-    explicitly per-file. The env var is no longer honored at all (it
-    is documented as REMOVED so users coming from older configs see
-    a clear error if they try to set it).
+    The only consent path is the `--yes-i-trust-the-pickle` CLI flag; batch callers pass it
+    explicitly per file. The old `WOYS_YES_I_TRUST_THE_PICKLE` variable is not honored (it
+    is documented as REMOVED, and setting it gives a clear error).
     """
     return bool(flag)
 
 
-# keep the constant name for back-compat error
+# Keep the constant name for back-compat error
 # messages but the env var itself is NOT consulted. If a user has
 # `WOYS_YES_I_TRUST_THE_PICKLE=1` in their shell rc, woys convert
 # now ignores it and falls into the consent-required error path.
@@ -116,9 +108,8 @@ def _safe_torch_load(pth_path: Path, *, trust_pickle: bool) -> Any:
                 f"  per-environment-lifetime consent for an arbitrary-code-\n"
                 f"  execution operation; the flag forces per-file consent).\n"
             ) from safe_err
-        # log every unsafe load loudly so a future
-        # audit can grep for it. The consent has already been granted
-        # (via the CLI flag); the log line is forensic.
+        # Log every unsafe load loudly so it can be found later. The consent has already
+        # been granted (via the CLI flag).
         print(
             f"[security] UNSAFE pickle load of {pth_path} (--yes-i-trust-the-pickle granted)",
             file=sys.stderr,
@@ -218,14 +209,10 @@ def _probe_pth_metadata(pth_path: Path, *, trust_pickle: bool = False) -> _RVCMe
     )
 
 
-# post-export fp16 numerical quality gate.
-# Pre-fix the only validation on `--fp16` exports was `_validate_onnx_loads`
-# (load + I/O names). The docstring on `convert_pth_to_onnx` admitted that
-# v1 models "often degrade", but nothing in the export pipeline measured
-# the actual degradation -- the user discovered it by ear, possibly mid-
-# call. The gate runs the fp16 model and an fp32 reference on a fixed
-# seeded input, computes SNR (signal-to-noise ratio in dB), and prints a
-# loud stderr warning when SNR falls below the threshold.
+# Post-export fp16 numerical quality gate. `_validate_onnx_loads` only checks load + I/O
+# names, and v1 models often degrade under fp16. The gate runs the fp16 model and an fp32
+# reference on a fixed seeded input, computes SNR (signal-to-noise ratio in dB), and prints
+# a loud stderr warning when SNR falls below the threshold.
 #
 # Threshold rationale: fp16 vs fp32 SNR for a healthy RVC v2 conversion
 # is typically 35-55 dB on the engine's typical input. 30 dB is the
@@ -381,7 +368,7 @@ def convert_pth_to_onnx(
     output_path = Path(output_path).resolve()
 
     meta = _probe_pth_metadata(pth_path, trust_pickle=trust_pickle)
-    # v0.14.0 (area 6 / C015): consent state captured here, used by
+    # Consent state captured here, used by
     # `_gated_torch_load` (defined below) to gate the unsafe load that
     # _export2onnx performs internally.
     pth_already_consented = _user_trusts_pickle(trust_pickle)
@@ -440,7 +427,7 @@ def convert_pth_to_onnx(
         kwargs.setdefault("opset_version", opset)
         return original_export(*args, **kwargs)
 
-    # v0.14.0 (area 6 / C015): the pickle gate in _safe_torch_load gates
+    # The pickle gate in _safe_torch_load gates
     # _probe_pth_metadata, but upstream's _export2onnx (line 61 in
     # src/server/voice_changer/RVC/onnxExporter/export2onnx.py) calls
     # torch.load(input_model, map_location="cpu") with NO weights_only
@@ -479,7 +466,7 @@ def convert_pth_to_onnx(
     def _run_one_export(fp16_arg: bool, out_path: Path, simple_path: Path) -> None:
         """Single _export2onnx call with the torch.load + torch.onnx.export
         monkey-patches scoped to its lifetime. Factored so the fp16
-        quality gate (F-31-09) can run a second fp32 reference export
+        quality gate can run a second fp32 reference export
         without duplicating the patching boilerplate."""
         try:
             torch.onnx.export = _export_with_opset
@@ -536,9 +523,9 @@ def convert_pth_to_onnx(
                 emb_channels=meta.embChannels,
             )
         except Exception as e:
-            # The quality gate is a safety net; failure to run it must
-            # NOT lose the user's already-completed fp16 export. Surface
-            # what went wrong so they know to validate by ear.
+            # The quality gate is a safety net; failure to run it must NOT lose the
+            # already-completed fp16 export. Surface what went wrong so the user knows to
+            # check the result by ear.
             print(
                 f"[convert] WARNING: fp16 quality gate skipped "
                 f"({type(e).__name__}: {e}). The fp16 ONNX at "
@@ -552,10 +539,10 @@ def convert_pth_to_onnx(
                     with contextlib.suppress(OSError):
                         ref_path.unlink()
 
-    # v0.6.6 - `_export2onnx` always writes a `<stem>_simple.onnx` sibling
-    # for upstream's stripped-down inference path, but the woys engine only
-    # ever loads the regular `.onnx`. Leaving the sibling around bloats the
-    # models dir and confuses `woys models list`. Drop it.
+    # `_export2onnx` always writes a `<stem>_simple.onnx` sibling for upstream's
+    # stripped-down inference path, but the woys engine only ever loads the regular `.onnx`.
+    # Leaving the sibling around bloats the models dir and confuses `woys models list`. Drop
+    # it.
     if output_simple.exists():
         with contextlib.suppress(OSError):
             output_simple.unlink()

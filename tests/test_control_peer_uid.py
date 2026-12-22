@@ -1,17 +1,11 @@
 """SO_PEERCRED UID check on the control socket.
 
-Pre-fix `ControlServer._loop` did `accept()` and dispatched the
-command without checking the peer's credentials. The 0600 socket-
-file perms + XDG_RUNTIME_DIR (mode 0700) closed CROSS-UID access,
-but SAME-UID processes (a malicious pip dep in the same venv, a
-game mod, a misbehaving script) could `connect()` and issue
-TOGGLE / PITCH / MODEL / PROFILE / QUIT with real impact -- the
-socket is reachable by design (the WM-shortcut control path).
+The 0600 socket-file perms + XDG_RUNTIME_DIR (mode 0700) already close CROSS-UID access.
+Processes with the SAME UID can connect by design (the WM-shortcut control path).
 
-Post-fix the accept-loop reads `SO_PEERCRED` and rejects any UID
-that does not match the server's. The check is a regression guard
-for the 0600 + XDG_RUNTIME_DIR layer; the filesystem permissions
-remain the load-bearing cross-UID guard.
+The accept-loop also reads `SO_PEERCRED` and rejects any UID that does not match the
+server's. The check backs up the 0600 + XDG_RUNTIME_DIR layer; the filesystem permissions
+remain the main cross-UID guard.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -87,7 +81,7 @@ def test_same_uid_connection_dispatches_normally(tmp_path: Path) -> None:
 def test_foreign_uid_connection_is_rejected(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Bug-class test. Patch `os.getuid()` to return a UID that does
+    """Patch `os.getuid()` to return a UID that does
     NOT match the peer's (which is the real test-process UID, the
     same as the server -- but monkeypatched `getuid` reports a
     different one). The server compares peer-uid to

@@ -1,8 +1,8 @@
 """`woys run --autostart` / `--monitor` / `--no-monitor` are session-only.
 
-run_tui used to write the flags into the AppConfig it then saved on
-quit, so one `woys run --autostart --monitor` made every later bare
-`woys` start the engine and play the converted voice to the speakers.
+The flags must not end up in the AppConfig that is saved on quit: one `woys run --autostart
+--monitor` would make every later bare `woys` start the engine and play the converted voice
+to the speakers.
 """
 
 from __future__ import annotations

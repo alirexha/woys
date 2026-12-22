@@ -1,11 +1,9 @@
-"""the headless path must not be blind to a
+"""The headless path must not be blind to a
 worker-thread crash.
 
-If `_run_loop` exits via an unhandled exception, `EngineStats.crashed` must
-be set (distinct from `running == False`, which a clean `stop()` also
-produces). `cmd_engine`'s loop reads `eng.stats.crashed` to break early and
-exit non-zero -- pre-fix it checked only `stop["now"]` / `deadline` and
-printed frozen `chunks=0` stats for the full `--seconds`.
+If `_run_loop` exits via an unhandled exception, `EngineStats.crashed` must be set (distinct
+from `running == False`, which a clean `stop()` also produces). `cmd_engine`'s loop reads
+`eng.stats.crashed` to break early and exit non-zero.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -40,10 +38,9 @@ def test_engine_stats_crashed_defaults_false() -> None:
 def test_run_loop_sets_crashed_on_unhandled_exception(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The bug-class test. An unhandled exception inside `_run_loop` must
-    leave `EngineStats.crashed` True (and not propagate -- the except
-    handler catches it). Pre-fix `crashed` did not exist, so accessing it
-    raises AttributeError; the headless loop had no crash signal to read.
+    """An unhandled exception inside `_run_loop` must leave `EngineStats.crashed` True (and
+    not propagate: the except handler catches it), so the headless loop has a crash signal
+    to read.
     """
     eng = engine.RealtimeEngine(engine.EngineConfig())
     # `_run_loop` imports sounddevice first, and the import itself fails on a
@@ -131,9 +128,8 @@ class _NoSleepTime:
 
 def test_watchdog_loop_caps_respawn_failures(monkeypatch: pytest.MonkeyPatch) -> None:
     """A playback helper that can never respawn must stop the engine after
-    `_PLAYER_RESPAWN_CAP` attempts. Pre-fix the watchdog retried forever
-    (`running=True`, zero audio); pre-fix this test HANGS, and the
-    thread-join timeout turns that hang into a clean failure."""
+    `_PLAYER_RESPAWN_CAP` attempts. An uncapped watchdog would hang here; the thread-join
+    timeout turns that hang into a clean failure."""
     eng = engine.RealtimeEngine(engine.EngineConfig())
 
     class _DeadProc:
@@ -165,8 +161,8 @@ def test_watchdog_loop_caps_respawn_failures(monkeypatch: pytest.MonkeyPatch) ->
     t.start()
     t.join(timeout=5.0)
     alive = t.is_alive()
-    # Stop the spinner regardless -- matters on pre-fix code where the loop
-    # is uncapped and would otherwise spin hot for the rest of the session.
+    # Stop the spinner regardless: an uncapped loop would spin hot for the rest of the
+    # session.
     eng._stop_event.set()
     t.join(timeout=2.0)
 
@@ -180,9 +176,8 @@ def test_watchdog_loop_caps_respawn_failures(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_spawn_checked_arms_parent_death_signal(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`_spawn_checked` must pass `preexec_fn=_set_pdeathsig` so a `kill -9`
-    of the engine doesn't orphan the playback subprocess. Pre-fix no
-    `preexec_fn` was passed (and `_set_pdeathsig` did not exist)."""
+    """`_spawn_checked` must pass `preexec_fn=_set_pdeathsig` so a `kill -9` of the engine
+    doesn't orphan the playback subprocess."""
 
     class _StubProc:
         def poll(self) -> None:
@@ -252,10 +247,8 @@ def test_set_pdeathsig_kills_child_when_parent_dies() -> None:
 
 
 def test_stop_releases_in_process_sessions(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`stop()` must drop the `_cv` / `_rmvpe` / `_rvc` session references
-    and evict the RVC pool, so in-process mode does not accumulate VRAM
-    across start/stop cycles. Pre-fix `stop()` left the sessions referenced
-    and never called `evict_all()` (which had no caller at all)."""
+    """`stop()` must drop the `_cv` / `_rmvpe` / `_rvc` session references and evict the RVC
+    pool, so in-process mode does not accumulate VRAM across start/stop cycles."""
     eng = engine.RealtimeEngine(engine.EngineConfig())
     # Simulate sessions having been loaded (the in-process path).
     eng._cv = object()  # type: ignore[assignment]

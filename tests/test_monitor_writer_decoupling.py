@@ -1,17 +1,13 @@
-"""monitor writes decoupled from
+"""Monitor writes decoupled from
 the engine main thread via a bounded queue + dedicated writer thread.
 
-Pre-fix `_run_loop` opened `sd.OutputStream` lazily on `cfg.monitor`
-going True and called `monitor_stream.write(out48.reshape(-1, 1))`
-SYNCHRONOUSLY on the engine main thread. A slow host-default sink
-(Bluetooth glitch, ALSA underrun on a busy system) blocked the
-write -- the engine couldn't service the next mic read -- audio
-drops.
+A synchronous `monitor_stream.write(...)` on the engine main thread would let a slow
+host-default sink (Bluetooth glitch, ALSA underrun on a busy system) block the next mic read
+and drop audio.
 
-Post-fix the chunk loop does `self._monitor_queue.put_nowait(out48)`
-(non-blocking) and a dedicated `_monitor_writer_loop` thread owns
-the `sd.OutputStream` lifecycle + drains the queue. Queue overflow
-counts as a monitor-drop; the engine main thread is never blocked.
+So the chunk loop does `self._monitor_queue.put_nowait(out48)` (non-blocking) and a
+dedicated `_monitor_writer_loop` thread owns the `sd.OutputStream` lifecycle + drains the
+queue. Queue overflow counts as a monitor-drop; the engine main thread is never blocked.
 
 These tests mock out `sounddevice` so they run on systems without
 real audio output (CI / headless).
@@ -130,14 +126,13 @@ def test_writer_thread_drains_queue_and_writes_to_stream(
 def test_engine_chunk_loop_never_blocks_on_slow_monitor_sink(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Bug-class test. A slow monitor sink (each write sleeps 100 ms)
+    """A slow monitor sink (each write sleeps 100 ms)
     must NOT block the engine main thread. We simulate the chunk
     loop's monitor-push by calling put_nowait 16 times back-to-back;
     each call returns in microseconds. Queue overflow lands on
     stats.monitor_drops.
 
-    Pre-fix the chunk loop did `monitor_stream.write(out48)`
-    synchronously -- 16 chunks x 100ms = 1.6s of engine stall."""
+    Written synchronously, 16 chunks x 100ms would be 1.6s of engine stall."""
     from audio import engine
 
     streams = _install_fake_sounddevice(monkeypatch)
@@ -169,8 +164,8 @@ def test_engine_chunk_loop_never_blocks_on_slow_monitor_sink(
         push_elapsed = time.monotonic() - t0
 
         assert push_elapsed < 0.05, (
-            f"F-07-17: the engine main thread's 16 put_nowait calls must "
-            f"complete in microseconds total (not 1.6s like pre-fix's "
+            f"the engine main thread's 16 put_nowait calls must "
+            f"complete in microseconds total (not 1.6s as with a "
             f"synchronous writes). Got {push_elapsed:.3f}s"
         )
         # The queue is 8 slots; 16 pushes -> 8 land, 8 drop (some may
@@ -269,9 +264,9 @@ def test_engine_chunk_loop_uses_queue_not_direct_write() -> None:
         # Skip the writer-loop's "want_monitor" branch and the comment lines.
         body = text[idx : idx + 400]
         if "put_nowait" in body and "_monitor_queue" in body:
-            return  # found the post-fix put-to-queue site
+            return  # found the put-to-queue site
         idx = text.find("if self.cfg.monitor:", idx + 1)
     pytest.fail(
         "engine's chunk loop must push to _monitor_queue instead of "
-        "calling monitor_stream.write() directly (F-07-17 / commit-049)"
+        "calling monitor_stream.write() directly"
     )

@@ -1,19 +1,11 @@
-"""broad except around the
-control handler so an unexpected exception class doesn't silently
-kill the listener thread.
+"""An unexpected exception in the control handler must not silently kill the server thread.
 
-Pre-fix `ControlServer._loop` caught only
-`(TimeoutError, OSError)` around the conn-handling block. If the
-handler raised anything else (e.g., `MODEL <slug>` → `find_by_name`
-→ `ValueError`, or any future protocol-extension exception), the
-exception propagated out of the with-conn block, was NOT caught by
-the outer except, and silently killed the `woys-control` listener
-thread. Every subsequent `woys toggle` then hung to its client
-timeout (~30 s).
+Example: `MODEL <slug>` → `find_by_name` → `ValueError`. If only `(TimeoutError, OSError)`
+were caught, that would end the `woys-control` thread and every later `woys toggle` would
+hang to its client timeout (~30 s).
 
-Post-fix any `Exception` from the handler routes to an
-`ERR internal: <ClsName>: <msg>` reply so the client sees the
-failure and the listener thread keeps running.
+Any `Exception` from the handler routes to an `ERR internal: <ClsName>: <msg>` reply so the
+client sees the failure and the server keeps running.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -65,10 +57,8 @@ def _send_and_recv(sock_path: Path, cmd: str, *, timeout: float = 2.0) -> str:
 
 
 def test_handler_raises_value_error_routes_to_err_internal(tmp_path: Path) -> None:
-    """Bug-class test. A handler that raises ValueError (a real
-    in-the-wild example: MODEL <unknown-slug> -> find_by_name() ->
-    ValueError) returns ERR internal to the client. Pre-fix the
-    listener thread died silently."""
+    """A handler that raises ValueError (e.g. MODEL <unknown-slug> -> find_by_name() ->
+    ValueError) returns ERR internal to the client."""
     sock = tmp_path / "c.sock"
 
     def boom_handler(cmd: str) -> str:
@@ -80,7 +70,7 @@ def test_handler_raises_value_error_routes_to_err_internal(tmp_path: Path) -> No
     try:
         reply = _send_and_recv(sock, "BOOM")
         assert "ERR internal" in reply, (
-            f"F-CX6-01: a handler exception must produce an ERR internal "
+            f"a handler exception must produce an ERR internal "
             f"reply (the client gets a failure signal); got: {reply!r}"
         )
         assert "ValueError" in reply
@@ -90,10 +80,8 @@ def test_handler_raises_value_error_routes_to_err_internal(tmp_path: Path) -> No
 
 
 def test_listener_thread_survives_handler_exception(tmp_path: Path) -> None:
-    """Bug-class test. After a handler exception, the listener
-    thread must still be alive and a subsequent connection must
-    succeed. Pre-fix the thread died -- subsequent `woys toggle`
-    hung."""
+    """After a handler exception, the server thread must still be alive and a subsequent
+    connection must succeed."""
     sock = tmp_path / "c.sock"
     counter = {"n": 0}
 
@@ -108,8 +96,7 @@ def test_listener_thread_survives_handler_exception(tmp_path: Path) -> None:
         # First call: handler raises; ERR internal reply.
         reply1 = _send_and_recv(sock, "PING1")
         assert "ERR internal" in reply1
-        # Second call: handler runs normally. Pre-fix the listener
-        # was dead and this connect would hang to timeout.
+        # Second call: handler runs normally.
         reply2 = _send_and_recv(sock, "PING2", timeout=2.0)
         assert reply2 == "OK count=2", f"listener must survive the exception; got {reply2!r}"
     finally:
@@ -117,8 +104,7 @@ def test_listener_thread_survives_handler_exception(tmp_path: Path) -> None:
 
 
 def test_normal_handler_path_unchanged(tmp_path: Path) -> None:
-    """Back-compat: a handler that returns normally is dispatched
-    + reply sent + listener continues."""
+    """A handler that returns normally is dispatched + reply sent + the server continues."""
     sock = tmp_path / "c.sock"
 
     def ok_handler(cmd: str) -> str:

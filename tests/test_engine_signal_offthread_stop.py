@@ -72,7 +72,7 @@ def test_sigterm_after_offthread_stop_reaches_the_prior_handler(
     assert eng._prior_signal_handlers.get(signal.SIGTERM) is _prior_handler, (
         "an off-thread stop must keep the saved handlers for a later restore"
     )
-    _deliver_sigterm()  # pre-fix: RecursionError
+    _deliver_sigterm()  # must not raise RecursionError
     assert _hits == [signal.SIGTERM]
 
 

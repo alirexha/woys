@@ -1,21 +1,17 @@
 """newline-terminated framing on
 both sides of the control socket.
 
-Pre-fix:
-- Server (`tui/control.py:238`): `conn.recv(256)` — a single fixed-size
-  recv. Any command longer than 256 B was silently truncated.
-- Client (`tui/control.py:278`): `s.recv(512)` — same problem, on the
-  reply side. The STATUS reply was already ~250 B and growing; the
-  review noted truncation was a *when*, not *if*.
+A single fixed-size recv would silently truncate long messages: commands on the server side,
+and replies such as STATUS on the client side.
 
 The docstring at the top of `control.py` promised
 "one newline-terminated command per connection" / "single short reply
 line", but the implementation didn't honor it.
 
-Post-fix `_recv_line` (server) and `_recv_reply` (client) loop on recv
-until a `\\n` byte or a configured MAX cap. The MAX caps return clear
-error states ("ERR command too long" server-side; "...(truncated)"
-suffix client-side) so the failure mode is visible instead of silent.
+`_recv_line` (server) and `_recv_reply` (client) loop on recv until a `\\n` byte or a
+configured MAX cap. The MAX caps return clear error states ("ERR command too long"
+server-side; "...(truncated)" suffix client-side) so the failure mode is visible instead of
+silent.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -85,9 +81,7 @@ def _direct_send(sock_path: Path, cmd: str, *, timeout: float = 2.0) -> str:
 
 
 def test_server_receives_full_command_longer_than_256_bytes(tmp_path: Path) -> None:
-    """Bug-class half-A: a command > 256 bytes used to be silently
-    truncated by the pre-fix `conn.recv(256)`. The server-side handler
-    must now see the FULL command."""
+    """The server-side handler must see the FULL command when it is longer than 256 bytes."""
     sock = tmp_path / "c.sock"
     received: list[str] = []
 
@@ -170,8 +164,7 @@ def test_server_rejects_command_over_max_bytes_with_clear_error(
 def test_client_receives_full_reply_longer_than_512_bytes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Bug-class half-B: server emits a reply > 512 bytes. The pre-fix
-    `s.recv(512)` truncated it; the client must now see the FULL reply."""
+    """Server emits a reply > 512 bytes; the client must see the FULL reply."""
     from tui.control import send_command
 
     sock = tmp_path / "c.sock"
@@ -198,7 +191,7 @@ def test_client_receives_full_reply_longer_than_512_bytes(
         y_count = reply.count("Y")
         assert y_count == 2000, (
             f"client must receive the full 2003-byte reply; got "
-            f"{y_count} Y characters (truncation expected pre-fix at "
+            f"{y_count} Y characters (truncation at "
             f"~509 Y's after 'OK '). reply len: {len(reply)}"
         )
     finally:

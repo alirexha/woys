@@ -1,21 +1,14 @@
-"""quit overlay + swap-error
+"""Quit overlay + swap-error
 surfacing.
 
-F-23-10: a `q`/`Ctrl-C` quit blocks 2-10 s on the event loop while
-`engine.stop()` runs (the F-13-03 offload moved the *work* to a
-thread but the only feedback was a `notify()` toast that fades). The
-post-fix renders a persistent `ShutdownScreen` modal until
-`App.exit(0)` actually tears down the screen stack.
+A `q`/`Ctrl-C` quit takes 2-10 s while `engine.stop()` runs, longer than a `notify()` toast
+stays. A persistent `ShutdownScreen` modal shows until `App.exit(0)` actually tears down the
+screen stack.
 
-F-23-17: a swap failure (corrupted ONNX, subprocess InferenceError,
-engine-stopped fast-fail) lands on `_SwapRequest.error` but no TUI
-caller used to read it -- the StatusPanel parked on
-`loading X…` for the 10 s JobRegistry timeout then resumed with the
-old voice still in place, no banner, no toast. The post-fix changes
-`request_model_swap` to return the `_SwapRequest`; every TUI caller
-that waits on `req.completion` now checks `req.error` and routes a
-failure to `engine.record_error()` so `_refresh_stats` emits the
-usual error toast + StatusPanel banner.
+A swap failure (corrupted ONNX, subprocess InferenceError, engine-stopped fast-fail) lands
+on `_SwapRequest.error`. Every TUI caller that waits on `req.completion` checks `req.error`
+and routes a failure to `engine.record_error()` so `_refresh_stats` emits the usual error
+toast + StatusPanel banner.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -36,7 +29,7 @@ if str(REPO / "src" / "server") not in sys.path:
 
 
 # ---------------------------------------------------------------------------
-# F-23-17: request_model_swap returns _SwapRequest with .error visible
+# Request_model_swap returns _SwapRequest with .error visible
 # ---------------------------------------------------------------------------
 
 
@@ -80,7 +73,7 @@ def test_stop_resolves_outstanding_swap_with_stop_error() -> None:
 
 
 # ---------------------------------------------------------------------------
-# F-23-17: TUI routes swap-error through record_error
+# TUI routes swap-error through record_error
 # ---------------------------------------------------------------------------
 
 
@@ -152,17 +145,16 @@ def test_apply_profile_named_returns_swap_request(
 
 
 # ---------------------------------------------------------------------------
-# F-23-10: ShutdownScreen is pushed before the teardown trio
+# ShutdownScreen is pushed before the teardown trio
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
 async def test_quit_pushes_shutdown_overlay() -> None:
-    """action_quit must push ShutdownScreen BEFORE the asyncio.to_thread
-    awaits, so the overlay is visible for the full teardown window
-    (not just the brief moment between the toast fading and the app
-    exiting). We monkey-patch engine.stop / _control.stop / save_config
-    to no-ops so the assertion can read the screen stack mid-teardown."""
+    """action_quit must push ShutdownScreen BEFORE the asyncio.to_thread awaits, so the
+    overlay is visible for the full teardown window. We monkey-patch engine.stop /
+    _control.stop / save_config to no-ops so the assertion can read the screen stack
+    mid-teardown."""
     from tui.app import ShutdownScreen, WoysApp
     from tui.config import AppConfig
 
@@ -173,10 +165,9 @@ async def test_quit_pushes_shutdown_overlay() -> None:
         seen_overlay.append(any(isinstance(s, ShutdownScreen) for s in app.screen_stack))
 
     async with app.run_test() as pilot:
-        # Patch the teardown trio to no-ops AFTER recording whether the
-        # ShutdownScreen was on the stack. If the screen is on the stack
-        # by the time engine.stop() runs, the overlay was pushed BEFORE
-        # the trio -- which is the F-23-10 contract.
+        # Patch the teardown trio to no-ops AFTER recording whether the ShutdownScreen was
+        # on the stack. If the screen is on the stack by the time engine.stop() runs, the
+        # overlay was pushed BEFORE the trio.
         app.engine.stop = _record_overlay_then_stop  # type: ignore[method-assign]
         app._control.stop = lambda: None  # type: ignore[method-assign]
         # save_config is called from action_quit via `asyncio.to_thread(save_config, self.cfg)`,
@@ -187,5 +178,5 @@ async def test_quit_pushes_shutdown_overlay() -> None:
         # teardown gracefully when self.exit(0) lands.
     assert seen_overlay, "engine.stop() must have been invoked"
     assert seen_overlay[0] is True, (
-        "ShutdownScreen must be on the screen stack BEFORE engine.stop runs -- F-23-10 contract"
+        "ShutdownScreen must be on the screen stack BEFORE engine.stop runs"
     )

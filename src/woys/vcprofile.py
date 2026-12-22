@@ -33,15 +33,11 @@ import tomli_w
 VCPROFILE_VERSION = 1
 DEFAULT_EXTENSION = ".vcprofile"
 
-# per-version migration ladder for `.vcprofile`
-# import. Each entry migrates a `raw` TOML dict from key K to K+1.
-# Pre-fix `import_profile` raised on any version mismatch -- a share/
-# interop format breaking hard on its first revision. The reader now
-# walks `meta.format_version + 1 .. VCPROFILE_VERSION` and applies
-# each registered leg with a stderr warning. A missing leg raises a
-# specific "no migration registered for vN -> vN+1" error so a future
-# author knows exactly which entry to add. Receiver-side files newer
-# than `VCPROFILE_VERSION` raise an "upgrade woys" message.
+# Per-version migration ladder for `.vcprofile` import. Each entry migrates a `raw` TOML
+# dict from key K to K+1. The reader walks `meta.format_version + 1 .. VCPROFILE_VERSION`
+# and applies each registered leg with a stderr warning. A missing leg raises a specific "no
+# migration registered for vN -> vN+1" error so a future author knows exactly which entry to
+# add. Receiver-side files newer than `VCPROFILE_VERSION` raise an "upgrade woys" message.
 #
 # The ladder is empty today (v1 is the only released format). The
 # DELIVERABLE for this commit is the mechanism; entries land alongside
@@ -73,11 +69,8 @@ def _migrate_vcprofile_raw(
 ) -> dict[str, Any]:
     """Walk the `.vcprofile` format-version migration ladder.
 
-    pre-fix `import_profile` did exact-equality
-    on `meta.format_version` and raised on any mismatch. A share/
-    interop format whose whole purpose is cross-user/cross-version
-    distribution cannot fail-hard on its first revision. The new
-    contract:
+    A format made for sharing between users and versions should not break on its first
+    revision, so older files are migrated:
 
     - `format_version > VCPROFILE_VERSION`: refuse with a clear
       "upgrade woys" message. We cannot safely interpret a future
@@ -225,7 +218,7 @@ def import_profile(
     from woys.models import MODELS_DIR as DEFAULT_MODELS_DIR
     from woys.models import discover_models
 
-    # v0.6.8 - guard against malformed .vcprofile so a single bad export
+    # Guard against malformed .vcprofile so a single bad export
     # file doesn't crash the import flow with a stack trace.
     try:
         with path.open("rb") as f:
@@ -290,21 +283,15 @@ def import_profile(
     else:
         snap_in["rvc_model"] = ""
 
-    # B30 / corr-014: build the snapshot directly. The pre-v0.8.0 code
-    # called `save_profile(cfg, name)` first (which snapshotted the
-    # CURRENT cfg, not snap_in's data) and then immediately overwrote
-    # the result - dead code with a side effect that left an
-    # intermediate-state profile in `cfg._extras` for the millisecond
-    # between the save_profile and the bag overwrite.
+    # Build the snapshot directly. `save_profile(cfg, name)` would snapshot the CURRENT cfg,
+    # not snap_in's data.
     from tui.config import AppConfig, validate_field
 
     tmp_cfg = AppConfig()
-    # validate every value before it lands on
-    # tmp_cfg. `.vcprofile` is an untrusted import (cross-user share /
-    # downloaded artifact); a malicious or malformed one with
-    # `chunk_seconds = -1` is a DoS class. The user-owned `load_config`
-    # warns-and-defaults; here we refuse the whole import to keep the
-    # threat surface tight.
+    # Validate every value before it lands on tmp_cfg. `.vcprofile` is an untrusted import
+    # (cross-user share / downloaded artifact); a malicious or malformed one with
+    # `chunk_seconds = -1` could make woys unusable. The user-owned `load_config`
+    # warns-and-defaults; here we refuse the whole import.
     for k, v in snap_in.items():
         if not hasattr(tmp_cfg, k):
             continue
@@ -313,7 +300,7 @@ def import_profile(
             raise ValueError(f"{path}: refusing import - invalid profile field: {err}")
         setattr(tmp_cfg, k, v)
 
-    # B29 / corr-013: use the `_profiles_bag` helper so a corrupt
+    # Use the `_profiles_bag` helper so a corrupt
     # `_extras["profiles"]` (non-dict, e.g. user hand-edited config to
     # `profiles = "broken"`) coerces to {} instead of raising mid-save.
     bag = dict(_profiles_bag(cfg))

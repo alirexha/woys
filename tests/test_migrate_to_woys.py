@@ -1,4 +1,4 @@
-"""v0.6.0 - unit tests for the rename migration script.
+"""Unit tests for the rename migration script.
 
 Drive `scripts/migrate_to_woys.py::migrate` against a synthetic $HOME in
 tmp_path, verify everything moves to the new layout and `config.toml` paths
@@ -29,10 +29,10 @@ def _build_old_install(home: Path) -> Path:
     config.mkdir(parents=True)
     cache.mkdir(parents=True)
     (share / "models" / "amitaro_v2_16k.onnx").write_bytes(b"\x00" * 16)
-    (share / "models" / "voice_a.onnx").write_bytes(b"\x00" * 16)
+    (share / "models" / "voice_b.onnx").write_bytes(b"\x00" * 16)
 
     config_text = (
-        f'rvc_model = "{share}/models/voice_a.onnx"\n'
+        f'rvc_model = "{share}/models/voice_b.onnx"\n'
         "f0_up_key = 0\n"
         'sink_name = "VCClientCachySink"\n'
         "\n"
@@ -70,7 +70,7 @@ def test_migrate_moves_all_dirs(tmp_path: Path) -> None:
     new_share = tmp_path / ".local" / "share" / "woys"
     new_config = tmp_path / ".config" / "woys"
     assert (new_share / "models" / "amitaro_v2_16k.onnx").is_file()
-    assert (new_share / "models" / "voice_a.onnx").is_file()
+    assert (new_share / "models" / "voice_b.onnx").is_file()
     assert (new_share / "venv").is_dir()
     assert (new_config / "config.toml").is_file()
     assert (tmp_path / ".cache" / "woys").is_dir()
@@ -87,14 +87,14 @@ def test_migrate_rewrites_model_paths_in_config(tmp_path: Path) -> None:
         data = tomllib.load(f)
 
     # Top-level rvc_model and the nested profile both point to the new layout.
-    assert "/woys/models/voice_a.onnx" in data["rvc_model"]
+    assert "/woys/models/voice_b.onnx" in data["rvc_model"]
     assert "vcclient-cachy" not in data["rvc_model"]
     assert "/woys/models/amitaro_v2_16k.onnx" in data["profiles"]["default"]["rvc_model"]
     assert "vcclient-cachy" not in data["profiles"]["default"]["rvc_model"]
 
     # Other fields preserved verbatim.
     assert data["f0_up_key"] == 0
-    # v0.6.4: legacy sink name is rewritten to the v0.6.0+ name.
+    # Legacy sink name is rewritten to the new name.
     assert data["sink_name"] == "WoysSink"
     assert data["profiles"]["default"]["_display"] == "Amitaro"
 
@@ -126,7 +126,7 @@ def test_migrate_merges_into_already_existing_target(tmp_path: Path) -> None:
     # The marker should still be there (we didn't trample the new dir).
     assert (tmp_path / ".local" / "share" / "woys" / "marker").read_text() == "preexisting"
     # The legacy content moved in, and the emptied old dir is gone.
-    assert (tmp_path / ".local" / "share" / "woys" / "models" / "voice_a.onnx").is_file()
+    assert (tmp_path / ".local" / "share" / "woys" / "models" / "voice_b.onnx").is_file()
     assert not (tmp_path / ".local" / "share" / "vcclient-cachy").exists()
 
 
@@ -169,10 +169,9 @@ def test_migrate_partial_install(tmp_path: Path, missing: str) -> None:
 
 
 def test_migrate_rewrites_legacy_sink_name(tmp_path: Path) -> None:
-    """v0.6.4 - a v0.5.x config carries `sink_name = "VCClientCachySink"`
-    which v0.6.0+ doesn't load (the sink is named `WoysSink` now). Without
-    this rewrite, pw-cat falls back to the default sink and audio leaks
-    to laptop speakers. See docs/10-monitor-leak-diag.md."""
+    """A very old config carries `sink_name = "VCClientCachySink"`, but the sink is named
+    `WoysSink` now. Without this rewrite, pw-cat falls back to the default sink and audio
+    leaks to laptop speakers."""
     from migrate_to_woys import migrate
 
     _build_old_install(tmp_path)
@@ -204,12 +203,9 @@ def test_migrate_idempotent_on_already_correct_sink_name(tmp_path: Path) -> None
 
 
 def test_migrate_bumps_stale_output_latency_ms(tmp_path: Path) -> None:
-    """v0.6.7 - `output_latency_ms` below 300 makes the playback backend's
-    ring buffer too small to absorb the engine's bursty 250 ms-chunk
-    writes. v0.6.7 retro on v0.5.2: pw-cat at 100 ms still drops one
-    PipeWire quantum every chunk; pacat at 300 ms is 40x cleaner.
-    Migrator bumps any stored value < 300 to 300. See
-    `docs/11-microcuts-bug.md` part 2."""
+    """`output_latency_ms` below 300 makes the playback backend's ring buffer too small to
+    absorb the engine's bursty 250 ms-chunk writes. The migrator bumps any stored value <
+    300 to 300."""
     from migrate_to_woys import migrate
 
     _build_old_install(tmp_path)
@@ -227,8 +223,7 @@ def test_migrate_bumps_stale_output_latency_ms(tmp_path: Path) -> None:
 
 
 def test_migrate_bumps_intermediate_latency_to_300(tmp_path: Path) -> None:
-    """v0.6.7 - also bumps the v0.5.2 default of 100 (which v0.6.7 found
-    insufficient) to the new 300 ms baseline."""
+    """Also bumps an old default of 100 to 300."""
     from migrate_to_woys import migrate
 
     _build_old_install(tmp_path)
@@ -304,7 +299,7 @@ def test_migrate_merges_legacy_share_into_existing_woys_dir(tmp_path: Path) -> N
 
     migrate(home=tmp_path)
 
-    assert (new_share / "models" / "voice_a.onnx").is_file()
+    assert (new_share / "models" / "voice_b.onnx").is_file()
     assert (new_share / "models" / "amitaro_v2_16k.onnx").is_file()
     # The venv install.sh just built is kept; the legacy one is dropped.
     assert (new_share / "venv" / "bin" / "python").read_text() == "fresh venv"
@@ -328,15 +323,15 @@ def test_migrate_merge_never_overwrites_existing_files(tmp_path: Path) -> None:
     migrate(home=tmp_path)
 
     assert (new_models / "amitaro_v2_16k.onnx").read_bytes() == b"new"
-    assert (new_models / "voice_a.onnx").is_file()
+    assert (new_models / "voice_b.onnx").is_file()
     old_copy = tmp_path / ".local" / "share" / "vcclient-cachy" / "models" / "amitaro_v2_16k.onnx"
     assert old_copy.read_bytes() == b"\x00" * 16
 
 
 def test_migrate_rerun_leaves_the_current_woys_config_alone(tmp_path: Path) -> None:
-    """A later install.sh run that still sees a legacy dir must not rewrite
-    a config.toml the migrator did not move in this run. Pre-fix every rerun
-    bumped the user's output_latency_ms (top level and profiles) to 300."""
+    """A later install.sh run that still sees a legacy dir must not rewrite a config.toml
+    the migrator did not move in this run, or it would bump the user's output_latency_ms
+    (top level and profiles) to 300 every time."""
     from migrate_to_woys import migrate
 
     # Only a leftover legacy share dir remains; the config is already woys'.

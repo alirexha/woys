@@ -27,9 +27,7 @@ models/
 *.flac
 !tests/fixtures/*.wav
 
-# Sweep capture directories — large, regeneratable, voice-content
-# (privacy + size). The summary JSON + PNG next to them is small and
-# useful as a record so it stays.
+# Raw captures of latency runs: large and easy to make again.
 docs/sweep_*/
 
 # Logs / profiling
@@ -55,16 +53,6 @@ upstream/
 # uv lock cache
 .uv-cache/
 
-# Local scratch, planning notes, and investigation drafts (never tracked)
-*_BRIEF.md
-BLOCKERS.md
-PROGRESS.md
-SESSION_SUMMARY.md
-docs/*-investigation.md
-
-# Deleted voice-library workflow — prevent re-introduction.
-voice-library/
-
-# v0.9.0 — compiled native helper, built by bin/Makefile
+# Native helper, built by bin/Makefile
 bin/woys-pw-out
 .coverage

@@ -1,29 +1,26 @@
-"""v0.8.0 - inference subprocess.
+"""Inference subprocess.
 
-Closes the LESSONS §19 threading tax (~23 ms typical-case overhead
-when ORT inference runs in the engine's daemon thread alongside the
-writer / watchdog / stderr-reader threads, all contending for the
-GIL during numpy ops between ONNX sessions).
+Avoids the ~23 ms (typical case) that ORT inference costs when it runs in the engine's
+daemon thread alongside the writer / watchdog / stderr-reader threads, all contending for
+the GIL during numpy ops between ONNX sessions.
 
 The child process:
-  - Owns its own CUDA context (forced via `spawn` start method, never
-    `fork` - CUDA contexts don't survive fork).
-  - Loads cv + rmvpe + rvc ONNX sessions for life. Hot-swaps RVC
-    sessions via the same `RvcSessionPool` the in-process path
-    uses.
-  - Inherits all rc7 → rc12 wins:
-      gc.disable() during inference loop                          (rc7)
-      EXHAUSTIVE cuDNN search                                     (rc10)
-      kSameAsRequested arena strategy + max workspace             (rc12)
-      SCHED_FIFO prio 60 if RLIMIT_RTPRIO allows                  (rc11)
-      Broader pre-warm covering every soxr-emitted shape          (rc9)
-  - Talks to parent over a pair of multiprocessing Pipes (control
-    + metadata) plus two `SharedMemory` regions (raw audio bytes
-    parent→child for input, result bytes child→parent for output).
-    Pickle is on the small control messages only; the hot-path
-    audio arrays are zero-copy via `np.ndarray(buffer=shm.buf)`.
-  - Watchdogs the parent: if `os.getppid()` becomes 1 (parent
-    died, child reparented to init) the child exits gracefully.
+- Owns its own CUDA context (forced via `spawn` start method, never `fork`: CUDA contexts
+  don't survive fork).
+- Loads cv + rmvpe + rvc ONNX sessions for life. Hot-swaps RVC sessions via the same
+  `RvcSessionPool` the in-process path uses.
+- Uses the same tuning as the in-process path:
+    gc.disable() during inference loop
+    EXHAUSTIVE cuDNN search
+    kSameAsRequested arena strategy + max workspace
+    SCHED_FIFO prio 60 if RLIMIT_RTPRIO allows
+    pre-warm covering every soxr-emitted shape
+- Talks to parent over a pair of multiprocessing Pipes (control + metadata) plus two
+  `SharedMemory` regions (raw audio bytes parent→child for input, result bytes child→parent
+  for output). Pickle is on the small control messages only; the hot-path audio arrays are
+  zero-copy via `np.ndarray(buffer=shm.buf)`.
+- Watchdogs the parent: if `os.getppid()` becomes 1 (parent died, child reparented to init)
+  the child exits gracefully.
 
 The protocol is defined in `audio.inference_proto` so both sides
 agree on message shapes without a circular import.
@@ -71,7 +68,7 @@ def _ort_preload_dlls() -> None:
         ort.preload_dlls()
 
 
-# B47 / quality-013: the priority logic moved into `audio.priority`. Kept as
+# The priority logic moved into `audio.priority`. Kept as
 # a thin alias to preserve any external imports that referenced the old name.
 from audio.priority import try_set_realtime_priority as _try_set_rt_priority  # noqa: E402
 
@@ -108,7 +105,7 @@ def child_main(
     """
     # No reconstruction needed - Connection objects come through spawn intact.
 
-    # the inference child is a separate
+    # The inference child is a separate
     # `spawn`ed process -- wire it into the same rotating log file so a
     # child-side crash is on disk next to the parent's records.
     try:
@@ -135,20 +132,16 @@ def child_main(
             child_send.send({"cmd": RESP_ERROR, "error": f"shm open failed: {e}"})
         return
 
-    # Step 2: apply rc7 / rc11 wins inside the child.
+    # Step 2: GC and thread priority inside the child.
     if cfg_dict.get("realtime_priority", True):
         _try_set_rt_priority("inference-child")
     if cfg_dict.get("inference_subprocess_disable_gc", True):
         gc.disable()
 
-    # Step 3: build a RealtimeEngine instance in legacy in-process mode
-    # and let it load sessions / pre-warm. The child then routes every
-    # CMD_INFER through `eng._infer()` - the SAME method the
-    # in-process path runs. This guarantees the child and in-process
-    # paths execute byte-identical inference logic; v0.8.0-rc1/rc2's
-    # parallel `_infer_impl` had drifted (or appeared to drift via
-    # subtle layout / view differences) from `_infer`, producing
-    # garbled audio in production despite shape-correct IPC.
+    # Step 3: build a RealtimeEngine instance in in-process mode and let it load sessions /
+    # pre-warm. The child then routes every CMD_INFER through `eng._infer()`, the SAME
+    # method the in-process path runs. A second copy of the inference code could drift from
+    # it and produce garbled audio although the shapes match.
     try:
         _ort_preload_dlls()
         # Make `audio.engine` importable from the child.
@@ -169,7 +162,7 @@ def child_main(
         eng._ensure_sessions()
         # _ensure_sessions populated _cv / _rmvpe / _rvc / dtypes /
         # _is_half / _rvc_output_sr / active_embedder / _fairseq.
-        eng._warmup_realtime_pipeline()  # broader-shape pre-warm (rc9)
+        eng._warmup_realtime_pipeline()  # broader-shape pre-warm
         rvc_output_sr = eng._rvc_output_sr
         is_half = eng._is_half
         active_embedder = eng.active_embedder

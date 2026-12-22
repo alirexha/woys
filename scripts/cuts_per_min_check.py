@@ -1,13 +1,11 @@
-"""Run the engine with synthetic input + woys-diag capture in parallel,
-report cuts/min for the chosen (chunk_seconds, output_latency_ms,
-prefer_pw_cat) config. The v0.6.7 / v0.6.9 ground-truth metric.
+"""Run the engine with synthetic input + woys-diag capture in parallel, report cuts/min for
+the chosen (chunk_seconds, output_latency_ms, prefer_pw_cat) config.
 
-Used to compare pacat vs pw-cat at low latencies before shipping
-v0.7.0 defaults.
+Can also compare pacat vs pw-cat at low latencies.
 
 Run:
     .venv/bin/python scripts/cuts_per_min_check.py \\
-        --chunk 0.15 --latency 80 --backend pw-cat --voice voice_e \\
+        --chunk 0.15 --latency 80 --backend pw-cat --voice voice_a \\
         --duration 30
 """
 
@@ -72,7 +70,7 @@ def main() -> None:
     ap.add_argument("--chunk", type=float, default=0.15)
     ap.add_argument("--latency", type=int, default=80)
     ap.add_argument("--backend", choices=["pacat", "pw-cat"], default="pw-cat")
-    ap.add_argument("--voice", type=str, default="voice_e")
+    ap.add_argument("--voice", type=str, default="vctk_p226_v2_40k")
     ap.add_argument("--duration", type=int, default=30)
     args = ap.parse_args()
 

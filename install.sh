@@ -6,14 +6,9 @@
 #   $HOME/.local/bin/woys                     (symlink into the venv)
 #   $HOME/.config/systemd/user/woys-mic.service
 #
-# v0.6.0: detects an existing vcclient-cachy install and migrates it
-# (config + models + systemd unit all move) once the new venv and its
-# dependencies have been built.
-# v0.6.5: PipeWire mic name renamed `vcclient-mic` → `woys-mic`. Apps
-# (Discord / CS2 / Telegram) need to re-select their input device once.
-# v0.8.0: the deprecated `vcclient-cachy` shim was removed entirely (kept
-# through v0.6.x as a transition tool). The script still cleans up any
-# stale shim a previous install left behind.
+# An existing install under the old name vcclient-cachy is migrated (config +
+# models + systemd unit) once the new venv and its dependencies have been built,
+# and its launcher is removed.
 #
 # Pre-reqs (the script checks each one and stops if it is missing):
 #   - PipeWire + pipewire-pulse running
@@ -29,11 +24,9 @@
 
 set -euo pipefail
 
-# validate $HOME before deriving
-# paths from it. The install script writes systemd unit files and
-# rmrf's directories under $HOME -- if $HOME is unset, relative, or
-# owned by a different UID, those operations land in the wrong
-# place. Pre-fix the script trusted $HOME blindly.
+# Validate $HOME before deriving paths from it. The script writes systemd unit
+# files and rmrf's directories under $HOME: if it is unset, relative, or owned
+# by a different UID, those operations land in the wrong place.
 if [ -z "${HOME:-}" ]; then
     printf '\n[install] error: HOME is unset; refusing to derive paths.\n' >&2
     exit 1
@@ -88,38 +81,28 @@ fail() { printf '\n[install] error: %s\n' "$*" >&2; exit 1; }
 
 # ---- pre-reqs -----------------------------------------------------------------
 #
-# the destructive vcclient-cachy→woys migration used
-# to run HERE, before the prereq checks and venv build. With `set -e`, a
-# venv-build failure aborted the script with the old install already
-# dismantled and the new one unbuilt — no rollback. The migration block
-# now runs *after* the venv + deps are proven buildable (see below).
+# The vcclient-cachy→woys migration runs *after* the venv + deps are built (see
+# below): with `set -e`, a failed build must not leave the old install dismantled
+# and the new one unbuilt.
 
 say "checking host…"
 command -v pactl >/dev/null   || fail "pactl missing — install pipewire-pulse"
 pactl info | grep -q PipeWire || fail "PipeWire not running (pactl info reports something else)"
-# hard-fail on a missing NVIDIA GPU. The
-# pre-fix `say "warn: ... fall back to CPU"` advertised a CPU fallback
-# that does not exist — ONNX Runtime CUDA-EP sessions do not silently
-# become CPU sessions, and realtime RVC on CPU is not viable.
+# Hard-fail on a missing NVIDIA GPU: realtime RVC on CPU is not viable.
 if ! command -v nvidia-smi >/dev/null; then
     fail "nvidia-smi not found — woys requires an NVIDIA GPU (ONNX Runtime CUDA EP); realtime RVC on CPU is not viable."
 fi
 
 # Install uv if absent.
 #
-# pre-fix this was a bare
-# `curl | sh` pipeline -- inconsistent with the project's own SHA-
-# rigor for model downloads. Hard-fail with a clear message if uv
-# isn't already installed; let the user choose the install method
-# (pip, distro package, Astral's official script). The previous
-# automatic install was a convenience that crossed a security
-# boundary the rest of the project enforces.
+# No automatic `curl | sh`: if uv is missing, stop with a clear message and let
+# the user choose the install method (pip, distro package, Astral's script).
 if [ ! -x "$UV_BIN" ]; then
     fail "uv (Astral) is required but not found at $UV_BIN.
        Install it with ONE of:
          sudo pacman -S uv         # CachyOS / Arch
          pipx install uv           # via PyPI (pinnable)
-         curl -LsSf https://astral.sh/uv/install.sh | sh   # Astral's own (NOT auto-run anymore -- F-05-09)
+         curl -LsSf https://astral.sh/uv/install.sh | sh   # Astral's own
        Then re-run ./install.sh. If uv is installed somewhere that is not
        on PATH, point at it: UV_BIN=/path/to/uv ./install.sh"
 fi
@@ -149,7 +132,7 @@ mkdir -p "$APP_HOME" "$BIN_DIR" "$SYSTEMD_USER_DIR"
 if [ -x "$VENV/bin/python" ]; then
     say "reusing existing venv at $VENV (skip 5 GB re-download)…"
     # The venv comes from `uv venv`, which has no pip, so go through uv.
-    # B38 / pkg-005: don't blanket-suppress stderr of the uninstall itself.
+    # Don't blanket-suppress stderr of the uninstall itself.
     if "$UV_BIN" pip show --python "$VENV/bin/python" vcclient-cachy >/dev/null 2>&1; then
         if ! "$UV_BIN" pip uninstall --python "$VENV/bin/python" vcclient-cachy >/dev/null; then
             say "warning: failed to uninstall stale vcclient-cachy wheel; continuing"
@@ -161,34 +144,28 @@ else
 fi
 
 say "installing woys + runtime deps (long step on fresh installs — torch + ORT-GPU)…"
-# install the pinned dependency closure
-# (requirements.txt) FIRST, then the woys package itself with --no-deps.
-# Pre-fix this was `pip install -e .` then `pip install -r
-# requirements.txt` -- an order-dependent double-install where the second
-# command silently re-resolved whatever the first installed if the two
-# files diverged, and the slow step (torch + ORT-GPU) was paid twice.
-# requirements.txt is now the single source of what gets installed.
+# Install the pinned dependency closure (requirements.txt) FIRST, then the woys
+# package itself with --no-deps, so requirements.txt is the single source of what
+# gets installed.
 "$UV_BIN" pip install --python "$VENV/bin/python" -r "$REPO_DIR/requirements.txt" >/dev/null
 "$UV_BIN" pip install --python "$VENV/bin/python" --no-deps -e "$REPO_DIR" >/dev/null
 
-# ---- v0.6.0 migration: vcclient-cachy → woys ---------------------------------
+# ---- migration: vcclient-cachy → woys -----------------------------------------
 #
-# runs only AFTER the prereq checks and the venv +
-# deps build above have all succeeded — so a failed install can never
-# dismantle a working vcclient-cachy setup. The venv python is guaranteed
-# to exist at this point.
+# Runs only AFTER the prereq checks and the venv + deps build above have all
+# succeeded, so a failed install can never dismantle a working setup. The venv
+# python is guaranteed to exist at this point.
 
 if [ -d "$OLD_APP_HOME" ] || [ -d "$HOME/.config/vcclient-cachy" ] || [ -d "$HOME/.cache/vcclient-cachy" ]; then
     say "detected an existing vcclient-cachy install — migrating to woys…"
     "$VENV/bin/python" "$REPO_DIR/scripts/migrate_to_woys.py" || fail "migration failed"
 fi
 
-# ---- v0.9.0 native PipeWire helper --------------------------------------------
+# ---- native PipeWire helper ---------------------------------------------------
 
-# v0.9.0 ships a small native PipeWire client (~250 LOC C) that replaces
-# the pw-cat / pacat subprocess on the playback path. It is the default
-# backend (prefer_native_pw = true), so a failed build fails the install;
-# the build tools were already checked with the other prerequisites.
+# A small native PipeWire client in C for the playback path. It is the default
+# backend (prefer_native_pw = true), so a failed build fails the install; the
+# build tools were already checked with the other prerequisites.
 say "building native PipeWire helper (bin/woys-pw-out)…"
 if ! make -C "$REPO_DIR/bin" >/dev/null; then
     fail "building bin/woys-pw-out failed (make -C bin/ output above). woys needs this helper to play audio."
@@ -202,13 +179,11 @@ LINK="$BIN_DIR/woys"
 ln -sfn "$VENV/bin/woys" "$LINK"
 say "linked launcher: $LINK -> $VENV/bin/woys"
 
-# B39 / pkg-009: the deprecated `vcclient-cachy` shim's own comment said
-# "removed in v0.7.0". We are in v0.8.0 now. Stop installing it; remove
-# any stale shim that earlier installs left behind.
+# Remove the old `vcclient-cachy` launcher that earlier installs left behind.
 SHIM_OLD="$BIN_DIR/vcclient-cachy"
 if [ -e "$SHIM_OLD" ]; then
     rm -f "$SHIM_OLD"
-    say "removed obsolete vcclient-cachy shim (deprecated in v0.6.0, dropped in v0.8.0)"
+    say "removed obsolete vcclient-cachy shim"
 fi
 
 case ":$PATH:" in
@@ -247,8 +222,8 @@ if [ "$NO_SYSTEMD" -eq 0 ]; then
     }' "$REPO_DIR/pkg/woys-mic.service" > "$unit_tmp"
     chmod 0644 "$unit_tmp"
     mv -f "$unit_tmp" "$SYSTEMD_USER_DIR/woys-mic.service"
-    # B38 / pkg-005: surface failure of the systemctl steps so the user
-    # learns about it now, not when the mic doesn't auto-load on next boot.
+    # Surface failure of the systemctl steps so the user learns about it now, not
+    # when the mic doesn't auto-load on next boot.
     if ! systemctl --user daemon-reload; then
         say "warning: systemctl daemon-reload failed; continuing"
     fi
@@ -280,10 +255,9 @@ fi
 
 # ---- config backups -----------------------------------------------------------
 
-# v0.6.8 — prune accumulated config backups left by prior in-place
-# patches (.bak-leak, .bak-microcut-*, .bak-pacat-*). Keep the single
-# most recent for rollback; delete the rest. Best-effort. "Most recent"
-# is by mtime: the suffixes differ, so name order says nothing about age.
+# Prune config backups (.bak-*) left by older versions. Keep the single most
+# recent for rollback; delete the rest. Best-effort. "Most recent" is by mtime:
+# the suffixes differ, so name order says nothing about age.
 config_dir="$HOME/.config/woys"
 if [ -d "$config_dir" ]; then
     bak_files=$(find "$config_dir" -maxdepth 1 -name 'config.toml.bak-*' -printf '%T@ %p\n' 2>/dev/null \
@@ -300,9 +274,8 @@ fi
 
 # ---- post-install verification ------------------------------------------------
 
-# B40 / pkg-011: run `woys --version` to confirm the binary actually works.
-# Catches transitively-failed deps / broken venvs before the user discovers
-# them mid-`woys run`.
+# Run `woys --version` to confirm the binary actually works. Catches failed deps
+# / broken venvs before the user discovers them mid-`woys run`.
 if ! "$LINK" --version >/dev/null 2>&1; then
     say "ERROR: $LINK does not start. Inspect:"
     say "    $VENV/bin/python -c 'import woys; print(woys.__version__)'"
@@ -311,9 +284,8 @@ if ! "$LINK" --version >/dev/null 2>&1; then
 fi
 INSTALLED_VERSION="$("$LINK" --version 2>/dev/null | head -1)"
 
-# verify both foundation weights and the sample
-# voice. A non-`--skip-models` install that is missing any of them is
-# broken — fail rather than print a reassuring summary.
+# Verify both foundation weights and the sample voice. A non-`--skip-models`
+# install that is missing any of them is broken, so fail.
 MODELS_DIR="$APP_HOME/models"
 MISSING_MODELS=""
 for m in rmvpe_wrapped.onnx contentvec-f.onnx vctk_p226_v2_40k.onnx; do
@@ -343,6 +315,5 @@ cat <<EOF
     woys pw status       # confirm woys-mic exists
     woys run             # launch the TUI
 
-  v0.6.5 — PipeWire mic name is now 'woys-mic' (was 'vcclient-mic').
-  Re-select the input device once in Discord / CS2 / Telegram / etc.
+  Then pick the new input device in Discord / CS2 / Telegram / etc.
 EOF

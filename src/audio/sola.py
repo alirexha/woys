@@ -74,13 +74,10 @@ class SOLAConfig:
 def _hann_fade(n: int) -> tuple[NDArrayF32, NDArrayF32]:
     """Equal-gain (amplitude-preserving) Hann fade pair.
 
-    Returns `(fade_out, fade_in)` of length n where
-    `fade_out + fade_in == 1` pointwise (the canonical Hann²
-    crossfade). Used on the *aligned* SOLA branch where prev_tail
-    and the new emit share phase: the two waveforms add coherently
-    in amplitude, so an amplitude-summing crossfade preserves the
-    perceived loudness. Pre-F-31-04 this was the only
-    fade pair; both aligned and fall_back paths used it.
+    Returns `(fade_out, fade_in)` of length n where `fade_out + fade_in == 1` pointwise (the
+    canonical Hann² crossfade). Used on the *aligned* SOLA branch where prev_tail and the
+    new emit share phase: the two waveforms add coherently in amplitude, so an
+    amplitude-summing crossfade preserves the perceived loudness.
     """
     if n <= 0:
         empty = np.zeros(0, dtype=np.float32)
@@ -94,23 +91,18 @@ def _hann_fade(n: int) -> tuple[NDArrayF32, NDArrayF32]:
 def _equal_power_fade(n: int) -> tuple[NDArrayF32, NDArrayF32]:
     """Equal-power (energy-preserving) crossfade pair.
 
-    Returns `(fade_out, fade_in)` of length n where
-    `fade_out**2 + fade_in**2 == 1` pointwise -- the standard equal-
-    power crossfade with amplitude weights `cos(t/2)` and `sin(t/2)`.
-    Used on the *fall_back* SOLA branch (F-31-04, commit-078) where
-    the alignment search gave up and `prev_tail` and the new emit
-    are effectively uncorrelated -- de-correlated signals add as a
-    sum of powers, so an amplitude-summing fade like `_hann_fade`
-    produces `cos**4 + sin**4` of expected power. That hits a ~3 dB
-    dip at the crossfade midpoint, audible on fricatives / sibilants
-    / phoneme transitions where `fell_back` fires most often.
+    Returns `(fade_out, fade_in)` of length n where `fade_out**2 + fade_in**2 == 1`
+    pointwise: the standard equal-power crossfade with amplitude weights `cos(t/2)` and
+    `sin(t/2)`. Used on the *fall_back* SOLA branch, where the alignment search gave up and
+    `prev_tail` and the new emit are effectively uncorrelated. De-correlated signals add as
+    a sum of powers, so an amplitude-summing fade like `_hann_fade` produces `cos**4 +
+    sin**4` of expected power. That hits a ~3 dB dip at the crossfade midpoint, audible on
+    fricatives / sibilants / phoneme transitions where `fell_back` fires most often.
 
-    Equal-power preserves the total energy across the fade: the
-    listener hears no dip. The trade-off is that on *correlated*
-    signals equal-power produces a ~3 dB BUMP at midpoint
-    (`cos + sin > 1` for t near pi/2), which is why we only use it
-    on the fall_back branch -- the aligned branch keeps the
-    amplitude-preserving Hann² pair.
+    Equal-power preserves the total energy across the fade, so there is no audible dip. The
+    trade-off is that on *correlated* signals equal-power produces a ~3 dB BUMP at midpoint
+    (`cos + sin > 1` for t near pi/2), which is why we only use it on the fall_back branch;
+    the aligned branch keeps the amplitude-preserving Hann² pair.
     """
     if n <= 0:
         empty = np.zeros(0, dtype=np.float32)
@@ -121,12 +113,10 @@ def _equal_power_fade(n: int) -> tuple[NDArrayF32, NDArrayF32]:
     return fade_out, fade_in
 
 
-# runtime A/B knob. The production
-# code always uses equal-power on `fell_back`; the SOLA A/B harness
-# monkey-patches this to `False` to reproduce the pre-fix behaviour
-# (equal-gain on both branches) so an `--legacy-fade` listener pass
-# can hear the ~3 dB dip on fricatives. Not part of the user-facing
-# API.
+# Comparison knob for scripts/sola_ab_harness.py. The production code always uses
+# equal-power on `fell_back`; the harness patches this to `False` (its `--legacy-fade`
+# option) to make the ~3 dB dip of an equal-gain fade audible on fricatives. Not part of the
+# user-facing API.
 _USE_EQUAL_POWER_ON_FALLBACK: bool = True
 
 
@@ -145,40 +135,25 @@ def _best_offset(
     * `clipped=True` (only when `fell_back=False`) means the peak
       landed at `best_idx == search` -- the far edge of the one-sided
       search window. That's the signature of "the true alignment may
-      lie beyond the window" (F-31-05). Counted but not acted on; the
+      lie beyond the window". Counted but not acted on; the
       offset is still emitted because the correlation cleared the
       threshold and using it is strictly better than offset=0.
 
-    v0.7.0-rc5: switched from bidirectional `[-search, +search]` to
-    one-sided `[0, search]` to match upstream w-okada's SOLA contract
-    (`upstream/server/voice_changer/VoiceChangerV2.py:248-266`). The
-    practical effect: emit window is `head[offset : offset + chunk_n]`
-    instead of `head[search + offset : search + offset + chunk_n]`,
-    so the algorithm can produce a constant-size emit per call
-    regardless of which offset wins. Bidirectional search would let
-    us recover from "model emitted slightly early" cases too, but
-    real RVC's bias is purely toward late emission, so one-sided is
-    sufficient and matches the reference implementation. the project rules
-    note: the "RVC bias is purely late" claim is an assumed property
-    of the reference implementation, not an in-tree measurement; the
-    one-sided contract follows upstream rather than independent
-    evidence. F-31-05 cluster.
+    The search is one-sided, `[0, search]`, to match upstream w-okada's SOLA contract
+    (`upstream/server/voice_changer/VoiceChangerV2.py:248-266`). The emit window is
+    `head[offset : offset + chunk_n]`, so the algorithm produces a constant-size emit per
+    call regardless of which offset wins. A bidirectional search could also recover from
+    "model emitted slightly early", but RVC output is expected to be late, never early. That
+    is an assumption taken from the reference implementation, not a measurement;
+    `search_clipped_count` shows when it fails.
 
-    vectorised. Pre-fix this ran a
-    Python loop over `range(search + 1)` (default 65 iterations
-    per call), each computing `np.linalg.norm(slice_)` + `np.dot(tail,
-    slice_)`. At `chunk_seconds=0.25` and a 100% voiced session the
-    loop fires 4x per second and lights up `_best_offset` in py-spy
-    flame graphs as the dominant pure-Python hot-spot in the SOLA
-    streaming path. The vectorised form uses one `np.correlate` for
-    the numerator (cross-correlation at every offset in one BLAS
-    call) and one cumulative-sum-of-squares for the rolling norm,
-    so the per-call cost is two O(overlap + search) array ops
-    instead of `search+1` Python iterations each doing two BLAS
-    calls. The reference implementation
-    (`_best_offset_loop_reference` below) stays in-module so the
-    parity test in `tests/test_sola_best_offset_vectorised.py` can
-    pin the two paths against each other.
+    Vectorised, because this is the hottest pure-Python spot of the SOLA streaming path: one
+    `np.correlate` for the numerator (cross-correlation at every offset in one BLAS call)
+    and one cumulative-sum-of-squares for the rolling norm. The per-call cost is two
+    O(overlap + search) array ops instead of `search+1` Python iterations each doing two
+    BLAS calls. The reference implementation (`_best_offset_loop_reference` below) stays
+    in-module so the parity test in `tests/test_sola_best_offset_vectorised.py` can pin the
+    two paths against each other.
     """
     overlap = len(tail)
     if overlap == 0 or len(head) < overlap + search:
@@ -221,7 +196,7 @@ def _best_offset(
     best_corr = float(corr[best_idx])
 
     if best_corr >= threshold:
-        # F-31-05: flag peak-at-far-edge as `clipped` so
+        # Flag peak-at-far-edge as `clipped` so
         # SOLAStream can count "alignment may lie beyond the search
         # window" separately from fall_back. `best_idx` counts in
         # [0, search] so `best_idx == search` is the far edge.
@@ -233,10 +208,9 @@ def _best_offset(
 def _best_offset_loop_reference(
     tail: NDArrayF32, head: NDArrayF32, search: int, threshold: float
 ) -> tuple[int, bool, bool]:
-    """Pre-F-07-03 reference implementation, kept in-module exclusively
-    for the parity test in `tests/test_sola_best_offset_vectorised.py`.
-    Do NOT call from the streaming path -- the vectorised
-    `_best_offset` above is the production hot-path.
+    """Loop-based reference implementation, kept in-module exclusively for the parity test
+    in `tests/test_sola_best_offset_vectorised.py`. Do NOT call from the streaming path: the
+    vectorised `_best_offset` above is the production hot-path.
 
     The behavioural contract pinned by the parity test:
       * Same `(offset, fell_back, clipped)` return on identical inputs.
@@ -298,26 +272,19 @@ class SOLAStream:
     available for the next call's search).
 
     Matches the upstream w-okada SOLA contract at
-    `upstream/server/voice_changer/VoiceChangerV2.py:248-285`. The
-    pre-rc5 implementation emitted `len(new_audio) - cf - search -
-    offset` samples (variable length); the rc4 zero-pad covered the
-    symptom by injecting silence and was audibly worse than letting
-    the buffer drain. rc5 fixes the math instead of padding over it.
-    See internal notes.
+    `upstream/server/voice_changer/VoiceChangerV2.py:248-285`: constant emit length, no
+    zero-padding.
     """
 
     def __init__(self, cfg: SOLAConfig | None = None) -> None:
         self.cfg = cfg or SOLAConfig()
-        # precompute BOTH fade pairs
-        # so `process()` picks the right one per chunk with no
-        # per-chunk allocation. Equal-gain (Hann²) goes on the aligned
-        # branch -- prev_tail and the new emit share phase, amplitudes
-        # add coherently, so the canonical amplitude-summing Hann
-        # crossfade is the correct power model. Equal-power (cos/sin)
-        # goes on the fall_back branch -- the two are uncorrelated so
-        # the powers add, and only equal-power preserves total energy
-        # across the fade (Hann² would dip ~3 dB at midpoint, audibly
-        # on fricatives).
+        # Precompute BOTH fade pairs so `process()` picks the right one per chunk with no
+        # per-chunk allocation. Equal-gain (Hann²) goes on the aligned branch: prev_tail and
+        # the new emit share phase, amplitudes add coherently, so the canonical
+        # amplitude-summing Hann crossfade is the correct power model. Equal-power (cos/sin)
+        # goes on the fall_back branch: the two are uncorrelated so the powers add, and only
+        # equal-power preserves total energy across the fade (Hann² would dip ~3 dB at
+        # midpoint, audibly on fricatives).
         self._fade_out, self._fade_in = _hann_fade(self.cfg.crossfade_samples)
         self._fade_out_ep, self._fade_in_ep = _equal_power_fade(self.cfg.crossfade_samples)
         # The "kept tail" carries the *unfaded* tail of the previous
@@ -325,23 +292,17 @@ class SOLAStream:
         # crossfade_samples. Sourced from `new_audio[-cf:]` of the
         # previous call (a fixed temporal position; matches upstream).
         self._prev_tail: NDArrayF32 | None = None
-        # Threshold-fallback events: the alignment search's peak
-        # correlation fell below `corr_threshold`, so the algorithm
-        # used `offset = 0` (centered, no shift). Voice-correlated
-        # spikes in this counter are evidence the corr_threshold or
-        # search_ms tuning is off; they no longer indicate output drain
-        # (rc5 emits constant `chunk_n` samples per call regardless).
+        # Threshold-fallback events: the alignment search's peak correlation fell below
+        # `corr_threshold`, so the algorithm used `offset = 0` (centered, no shift).
+        # Voice-correlated spikes in this counter are evidence the corr_threshold or
+        # search_ms tuning is off. The emit length stays `chunk_n` either way.
         self.fallback_count: int = 0
-        # "alignment peak landed at
-        # the FAR edge of the [0, search] window" events. Distinct
-        # from `fallback_count`: the corr cleared the threshold (so
-        # we trusted the offset), but the peak hit `best_idx == search`
-        # -- the signature of "true alignment may lie beyond the
-        # search window." Spikes here mean the one-sided contract
-        # (LESSONS / `_best_offset` docstring "RVC bias is purely
-        # toward late emission") is being violated and a click is
-        # plausible at chunk seams. Surface as `sola_search_clipped`
-        # in EngineStats for `woys diag`.
+        # "Alignment peak landed at the FAR edge of the [0, search] window" events. Distinct
+        # from `fallback_count`: the corr cleared the threshold (so we trusted the offset),
+        # but the peak hit `best_idx == search`, so the true alignment may lie beyond the
+        # search window. Spikes here mean the assumption behind the one-sided search (see
+        # `_best_offset`) is violated and a click is plausible at chunk seams. Surfaced as
+        # `sola_search_clipped` in EngineStats for `woys diag`.
         self.search_window_clipped: int = 0
 
     def reset(self) -> None:
@@ -374,11 +335,10 @@ class SOLAStream:
         chunk_n = new_audio.shape[0] - cf - search
 
         if chunk_n <= 0:
-            # Input too small to extract a chunk_n emit. Hold the last cf
-            # samples as the next `_prev_tail` if available; otherwise
-            # reset state so the next normal chunk takes the first-chunk
-            # path (no crossfade) instead of trying to crossfade against
-            # an under-sized tail. (B22 / audio-002 - see review.)
+            # Input too small to extract a chunk_n emit. Hold the last cf samples as the
+            # next `_prev_tail` if available; otherwise reset state so the next normal chunk
+            # takes the first-chunk path (no crossfade) instead of trying to crossfade
+            # against an under-sized tail.
             if new_audio.shape[0] >= cf:
                 self._prev_tail = new_audio[-cf:].copy()
             else:
@@ -401,7 +361,7 @@ class SOLAStream:
         if fell_back:
             self.fallback_count += 1
         elif clipped:
-            # F-31-05: peak at the far edge of the one-sided window.
+            # Peak at the far edge of the one-sided window.
             # We still use the offset (better than 0), but count the
             # event so a real-world run can refute the "RVC bias is
             # purely toward late emission" assumption with evidence.
@@ -412,16 +372,9 @@ class SOLAStream:
         emit_end = offset + chunk_n
         emit = new_audio[emit_start:emit_end].astype(np.float32, copy=True)
 
-        # Crossfade the leading cf samples of emit with prev_tail.
-        # branch on `fell_back`.
-        # On the aligned path prev_tail and the new emit share phase,
-        # so the equal-GAIN Hann pair (amplitudes sum to 1) preserves
-        # amplitude as expected. On the fall_back path the two are
-        # effectively uncorrelated, so equal-gain produces a ~3 dB
-        # power dip at midpoint -- equal-POWER (cos/sin, powers sum
-        # to 1) is the correct model for uncorrelated mix and keeps
-        # the perceived loudness flat through fricatives / sibilants
-        # / unvoiced transitions where `fell_back` fires.
+        # Crossfade the leading cf samples of emit with prev_tail: equal-GAIN Hann pair when
+        # aligned, equal-POWER (cos/sin) pair when the search fell back. See the fade
+        # functions above.
         if emit.shape[0] >= cf:
             if fell_back and _USE_EQUAL_POWER_ON_FALLBACK:
                 emit[:cf] = self._prev_tail * self._fade_out_ep + emit[:cf] * self._fade_in_ep
@@ -439,7 +392,7 @@ class SOLAStream:
     def flush(self) -> NDArrayF32:
         """Emit and clear any held-back tail. Call once on engine shutdown.
 
-        B22 / audio-009: apply a linear fade-out so the tail doesn't end
+        Apply a linear fade-out so the tail doesn't end
         with a hard cutoff at a non-zero amplitude - the click at session
         end was a small but audible UX nit on every shutdown.
         """

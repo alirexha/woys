@@ -1,12 +1,10 @@
 """Drift contract tests for EngineConfig → AppConfig → profiles.
 
-Pre-v0.8.0, three surfaces (`AppConfig` field list, `_PROFILE_FIELDS`,
-the migration code's allowlist) maintained separate manual mirrors of
-`EngineConfig`'s user-visible fields. New fields drifted across releases
-(`input_gate_dbfs`, `prefer_pw_cat` were the rc4 audit casualties).
+`AppConfig`'s field list, `_PROFILE_FIELDS` and the migration code all need `EngineConfig`'s
+user-visible fields. Separate hand-kept copies drift apart.
 
-v0.8.0 introduces `audio.engine.USER_VISIBLE_ENGINE_FIELDS` as the single
-source of truth. These tests pin the contract:
+`audio.engine.USER_VISIBLE_ENGINE_FIELDS` is the single source of truth. These tests pin the
+contract:
 
   * Every name in `USER_VISIBLE_ENGINE_FIELDS` is an actual `EngineConfig`
     field with a default that round-trips through TOML.
@@ -61,8 +59,7 @@ def test_app_config_forwards_every_user_visible_engine_field() -> None:
         f"Add them to AppConfig with `name: T = _E.{{name}}` defaults."
     )
 
-    # Defaults must actually match (catches the rc4 case where AppConfig
-    # had output_latency_ms=100 while EngineConfig had been bumped to 300).
+    # Defaults must actually match.
     eng = EngineConfig()
     app = AppConfig()
     for name in USER_VISIBLE_ENGINE_FIELDS:
@@ -92,9 +89,8 @@ def test_profile_fields_cover_every_user_visible_engine_field() -> None:
 
 @pytest.mark.parametrize("name", ["input_gate_dbfs", "prefer_pw_cat", "input_gate_hysteresis_ms"])
 def test_rc4_drift_regression(name: str) -> None:
-    """The rc4 audit (LESSONS-class) caught these specific fields drifting
-    out of profile / AppConfig coverage. Pin them explicitly so a future
-    refactor can't quietly drop them."""
+    """These fields are easy to forget in profile / AppConfig coverage. Pin them explicitly
+    so a refactor can't quietly drop them."""
     from audio.engine import USER_VISIBLE_ENGINE_FIELDS
     from tui.config import AppConfig
     from woys.profiles import _PROFILE_FIELDS
@@ -105,18 +101,10 @@ def test_rc4_drift_regression(name: str) -> None:
 
 
 # ---- single forwarding path -------------
-# B9 + B50 caught AppConfig/EngineConfig *default* drift. The v0.9.0 add-on
-# AST-walked cli.py / app.py for hand-written `EngineConfig(...)` blocks and
-# checked each forwarded every field -- but its `_NOT_FORWARDED_AT_CONSTRUCTION`
-# exemption list went stale: it exempted `mic_rate` / `sink_rate` (which the
-# TUI *does* forward and the engine *does* consume) and `sink_name` (which
-# both cli sites *did* forward), so the test was green while `woys diag` /
-# `woys engine` silently ran 48 kHz defaults on non-48k hardware (F-01-04).
 #
-# The fix removed all three hand-written blocks in favour of one
-# `app_config_to_engine_config()` helper. These tests now pin (1) that the
-# helper forwards every USER_VISIBLE field, and (2) that no hand-rolled
-# `EngineConfig(...)` block has crept back into cli.py / app.py.
+# `app_config_to_engine_config()` is the only forwarding path. These tests
+# pin (1) that it forwards every USER_VISIBLE field, and (2) that no other
+# `EngineConfig(...)` block exists in cli.py / app.py.
 
 
 def _engine_config_call_kwargs(source: str) -> list[set[str]]:
@@ -141,11 +129,9 @@ def test_app_config_to_engine_config_forwards_every_user_visible_field() -> None
     """The single forwarding helper must carry *every* USER_VISIBLE field
     from AppConfig to EngineConfig.
 
-    This is the F-merged-008 guarantee: add a field to `EngineConfig` +
-    `USER_VISIBLE_ENGINE_FIELDS` + `AppConfig` and it reaches every entry
-    point with no other edit -- because the helper iterates the tuple. A
-    field the helper drops shows up here as a default-vs-sentinel mismatch
-    (F-01-04 was exactly `mic_rate` / `sink_rate` being dropped).
+    Add a field to `EngineConfig` + `USER_VISIBLE_ENGINE_FIELDS` + `AppConfig` and it
+    reaches every entry point with no other edit, because the helper iterates the tuple. A
+    field the helper drops shows up here as a default-vs-sentinel mismatch.
     """
     from audio.engine import USER_VISIBLE_ENGINE_FIELDS
     from tui.config import AppConfig, app_config_to_engine_config
@@ -174,7 +160,6 @@ def test_app_config_to_engine_config_forwards_every_user_visible_field() -> None
     for name, expected in sentinels.items():
         assert getattr(engine_cfg, name) == expected, (
             f"app_config_to_engine_config dropped the user-visible field {name!r} "
-            f"(F-merged-008 / F-01-04 regression)"
         )
 
 
@@ -187,10 +172,8 @@ def test_app_config_to_engine_config_forwards_every_user_visible_field() -> None
 )
 def test_no_hand_rolled_engine_config_in_cli_or_app(source_path: Path) -> None:
     """cli.py and app.py must construct `EngineConfig` *only* through
-    `app_config_to_engine_config()` -- never a hand-written `EngineConfig(...)`
-    block. A hand-rolled block is how every historical forwarding-drift bug
-    (rc4 `prefer_pw_cat`, rc1 `prefer_native_pw`, F-01-04 `mic_rate`/
-    `sink_rate`) became real.
+    `app_config_to_engine_config()`, never a second `EngineConfig(...)` block, which
+    can silently leave out fields such as `mic_rate`/`sink_rate`.
     """
     calls = _engine_config_call_kwargs(source_path.read_text())
     assert calls == [], (

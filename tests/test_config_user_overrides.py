@@ -1,10 +1,7 @@
 """config-schema migration honors `_user_overrides`.
 
-Pre-fix all migration legs unconditionally rewrote `field == old_default`
-to the new default -- so a user who deliberately pinned
-`output_latency_ms = 300` (the v0.6.x default) lost that value on
-upgrade. The comment claimed "explicit user overrides are preserved",
-which was false. The fix:
+A user who deliberately pinned a value that equals an old default (e.g. `output_latency_ms =
+300`) must keep it on upgrade. The rules:
 
   * adds an `_user_overrides` list in the TOML / AppConfig._extras
     naming fields the user has explicitly touched (TUI pitch keys,
@@ -39,10 +36,9 @@ def _write_toml(path: Path, body: str) -> None:
 def test_pinned_old_default_survives_migration_when_in_user_overrides(
     tmp_path: Path,
 ) -> None:
-    """The bug-class test. A user who explicitly set
-    `output_latency_ms = 300` (which happens to match the v0.6.x default)
-    and listed the field in `_user_overrides` keeps that value after a
-    schema 0 → 10 migration. Pre-fix the field was clobbered."""
+    """A user who explicitly set `output_latency_ms = 300` (which happens to match an old
+    default) and listed the field in `_user_overrides` keeps that value after a schema 0 →
+    10 migration."""
     from tui.config import load_config
 
     cfg_path = tmp_path / "config.toml"
@@ -57,7 +53,7 @@ output_latency_ms = 300
     cfg = load_config(cfg_path)
 
     assert cfg.output_latency_ms == 300, (
-        "F-16-01: a field listed in _user_overrides must survive a schema "
+        "a field listed in _user_overrides must survive a schema "
         f"migration even when its value matches an old default; got {cfg.output_latency_ms}"
     )
     assert cfg._extras["config_schema_version"] == 10, (
@@ -70,9 +66,8 @@ output_latency_ms = 300
 def test_legacy_config_without_override_marker_still_migrates(
     tmp_path: Path,
 ) -> None:
-    """Back-compat. A pre-v0.14.x config with no `_user_overrides` key
-    behaves exactly as before -- `output_latency_ms = 300` (matching the
-    v0.6.x default) gets bumped to the current EngineConfig default."""
+    """An old config with no `_user_overrides` key: `output_latency_ms = 300` (matching the
+    old default) gets bumped to the current EngineConfig default."""
     from audio.engine import EngineConfig
     from tui.config import load_config
 
@@ -91,14 +86,10 @@ output_latency_ms = 300
 
 
 def test_override_marker_pins_sola_search_ms(tmp_path: Path) -> None:
-    """Coverage for a second field (sola_search_ms 4.0 -> 16.0). Without
-    the marker the field bumps to the current EngineConfig default; with
-    the marker it survives. The review's test names output_latency_ms,
-    but the bug class covers every migrated default, so we test at
-    least two field paths to make sure the gating is not output-latency-
-    specific. (Chunk_seconds happens to round-trip 0.25 -> 0.25 today
-    -- its leg is a no-op -- which is why this test uses sola_search_ms
-    instead.)"""
+    """Coverage for a second field (sola_search_ms 4.0 -> 16.0). Without the marker the
+    field bumps to the current EngineConfig default; with the marker it survives. This makes
+    sure the gating is not specific to output_latency_ms. (chunk_seconds round-trips 0.25 ->
+    0.25, a no-op, so it would prove nothing.)"""
     from audio.engine import EngineConfig
 
     assert EngineConfig().sola_search_ms != 4.0, (
@@ -155,10 +146,8 @@ def test_migration_emits_stderr_notice(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A user whose config gets migrated should see a notice on stderr
-    that names the old schema -> new schema and where the file lives.
-    Pre-fix the migration was silent (the suppress(OSError) wrapper
-    hid both successful migrations and write failures)."""
+    """A user whose config gets migrated should see a notice on stderr that names the old
+    schema -> new schema and where the file lives."""
     from tui.config import load_config
 
     cfg_path = tmp_path / "config.toml"
@@ -183,11 +172,9 @@ def test_migration_oserror_logs_to_stderr_instead_of_silent_suppress(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Pre-fix the migration-rewrite was wrapped in
-    `contextlib.suppress(OSError)` -- so a read-only home, a full disk,
-    or a chmod-locked config file silently failed and the next launch
-    re-migrated. Post-fix the failure prints a stderr warning naming
-    the OSError class so the user knows their config is stale."""
+    """On a read-only home, a full disk, or a chmod-locked config file, the migration
+    rewrite prints a stderr warning naming the OSError class so the user knows their config
+    is stale."""
     from tui import config as cfg_mod
 
     cfg_path = tmp_path / "config.toml"
@@ -225,10 +212,8 @@ def test_first_run_save_oserror_logs_to_stderr(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The companion to the migration case: the first-run
-    `save_config` (when the config file does not exist) used to be
-    wrapped in the same silent `contextlib.suppress(OSError)`.
-    A user on a read-only home should see a stderr warning explaining
+    """The companion to the migration case: the first-run `save_config` (when the config
+    file does not exist). A user on a read-only home should see a stderr warning explaining
     why settings will not persist, not silence."""
     from tui import config as cfg_mod
 
@@ -249,11 +234,8 @@ def test_first_run_save_oserror_logs_to_stderr(
 
 
 def test_profile_pinned_value_survives_migration(tmp_path: Path) -> None:
-    """A field listed in `_user_overrides` must survive a schema migration
-    when it lives inside a `[profiles.*]` sub-table, exactly as it does at top
-    level. Pre-fix the profile legs rewrote profile fields unconditionally,
-    silently clobbering a pinned profile value on the next schema bump --
-    contradicting the migration's own _user_overrides promise."""
+    """A field listed in `_user_overrides` must survive a schema migration when it lives
+    inside a `[profiles.*]` sub-table, exactly as it does at top level."""
     from audio.engine import EngineConfig
     from tui.config import load_config
 

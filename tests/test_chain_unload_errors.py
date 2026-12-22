@@ -1,12 +1,9 @@
 """`woys chain teardown` / `disable` / `setup` must not report success when
 pactl could not unload the chain modules.
 
-`_unload_chain_modules` used to ignore every `unload-module` return code
-and return the number of modules it *tried* to unload, so a denied unload
-printed `unloaded N module(s)` and exited 0 while the chain stayed loaded
-(the systemd `ExecStop=woys chain teardown` logged success too). A failed
-`pactl list short modules` was read as "no modules", so a dead daemon
-printed `not loaded (nothing to tear down)`.
+`_unload_chain_modules` must check every `unload-module` return code. A denied unload is not
+"unloaded", and a failed `pactl list short modules` (dead daemon) is not "not loaded
+(nothing to tear down)".
 """
 
 from __future__ import annotations
@@ -141,8 +138,8 @@ def test_disable_fails_when_module_list_fails() -> None:
 
 
 def test_setup_aborts_when_stale_chain_cannot_be_cleared() -> None:
-    """A failed stale clear used to fall through and load a second copy of
-    every chain module next to the stuck one."""
+    """A failed stale clear must not load a second copy of every chain module next to the
+    stuck one."""
     router = _Pactl(deny={"10"})
     with (
         patch.object(chain.Path, "is_file", lambda self: True),

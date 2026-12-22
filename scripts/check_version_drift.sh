@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # CI gate that catches version-drift between the
 # single source (src/woys/__init__.py::__version__) and the documentation
-# surface that historically drifted (the README.md status header).
+# surface that repeats it (the README.md status header).
 #
-# Historical references inside CHANGELOG.md, docs/, old notes, and inline
-# code comments are *journal entries* (e.g. "v0.9.0: feature X was
-# introduced") rather than current-status claims, and are not policed here.
+# Historical references inside CHANGELOG.md, docs/ and inline code comments
+# are not current-status claims and are not checked here.
 #
 # Run locally:   bash scripts/check_version_drift.sh
 # Run in CI:     same; fails non-zero on drift.

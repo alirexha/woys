@@ -1,10 +1,8 @@
 """woys must configure a persistent log
 file.
 
-Pre-fix `logging.getLogger("woys.*")` calls in `tui/hotkey.py` /
-`tui/control.py` had no handler attached anywhere, so their records went
-to Python's `lastResort` stderr -- which Textual hijacks -- and a
-non-developer's post-mortem evidence vanished on quit. `setup_logging()`
+Without a handler, `logging.getLogger("woys.*")` records go to Python's `lastResort` stderr,
+which Textual hijacks, and the evidence of a problem vanishes on quit. `setup_logging()`
 attaches a `RotatingFileHandler` to the `woys` logger namespace.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
@@ -53,9 +51,7 @@ def test_log_dir_respects_xdg_state_home(tmp_path: Path, monkeypatch: pytest.Mon
 def test_setup_logging_writes_to_a_persistent_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_woys_logger: Any
 ) -> None:
-    """The bug-class test: after `setup_logging()`, a `woys.*` logger's
-    records must land in a persistent file. Pre-fix `woys.logsetup` does
-    not exist, so the import fails."""
+    """After `setup_logging()`, a `woys.*` logger's records must land in a persistent file."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     from woys import logsetup
 
@@ -103,9 +99,9 @@ def test_log_dir_and_file_are_private(
     clean_woys_logger: Any,
     umask_022: Any,
 ) -> None:
-    """The log records model paths and control commands, the same data
-    config.toml keeps 0600 in a 0700 dir. Pre-fix the log dir and file came
-    out 0755 / 0644 under umask 022, and so did every rotated file."""
+    """The log records model paths and control commands, the same data config.toml keeps
+    0600 in a 0700 dir. The log dir, the file and every rotated file need the same modes,
+    whatever the umask."""
     import stat
 
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))

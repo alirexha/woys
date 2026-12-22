@@ -1,19 +1,13 @@
-"""bug-class test.
+"""The control server handles connections concurrently.
 
-Pre-fix `ControlServer._loop` handled each accepted connection
-inline -- a single slow handler call stalled every subsequent
-client at the socket layer. Concretely: a `MODEL` command that
-took several seconds to apply blocked every `TOGGLE`, `PITCH`,
-`STATUS`, etc. that arrived during the swap.
+A slow handler (e.g. a `MODEL` command that takes several seconds to apply) must not block
+every `TOGGLE`, `PITCH`, `STATUS`, etc. that arrives meanwhile.
 
-Post-fix the listener thread accepts connections and immediately
-hands them off to a small ThreadPoolExecutor; up to 4 connections
-are handled concurrently. The accept loop itself stays tight.
+The accept thread hands connections off to a small ThreadPoolExecutor; up to 4 connections
+are handled concurrently.
 
-The test here drives a server with a deliberately-slow handler and
-asserts that a fast follow-up command completes BEFORE the slow
-one. Pre-fix this assertion fails: the fast command waits for the
-slow handler to return first.
+The test here drives a server with a deliberately-slow handler and asserts that a fast
+follow-up command completes BEFORE the slow one.
 """
 
 from __future__ import annotations
@@ -52,9 +46,8 @@ def _send(path: Path, cmd: str) -> tuple[float, str]:
 def test_concurrent_handlers_unblock_fast_command_under_slow_one(
     tmp_path: Path,
 ) -> None:
-    """Pre-fix this fails: the FAST handler's reply latency includes
-    the SLOW handler's wall time because the accept loop ran serial.
-    Post-fix the worker pool lets the fast command complete first."""
+    """The worker pool lets the fast command complete first, although the slow one was
+    accepted before it."""
 
     slow_started = threading.Event()
     slow_release = threading.Event()
@@ -90,10 +83,8 @@ def test_concurrent_handlers_unblock_fast_command_under_slow_one(
             "is broken"
         )
 
-        # 3) Now send a fast command and time it. Pre-fix, this
-        # blocks at accept() (or just after, inside the serial body)
-        # until SLOW finishes. Post-fix the pool's second worker
-        # handles it concurrently.
+        # 3) Now send a fast command and time it. The pool's second worker handles it while
+        # SLOW is still running.
         fast_elapsed, fast_reply = _send(sock_path, "FAST")
 
         # 4) Let the slow handler return.
@@ -103,18 +94,11 @@ def test_concurrent_handlers_unblock_fast_command_under_slow_one(
 
         # The load-bearing assertions:
         assert fast_reply == "OK fast"
-        # The fast command must NOT have been stalled behind the
-        # slow handler. Pre-fix `fast_elapsed` >= ~the time SLOW was
-        # blocked. Use a generous ceiling so the test isn't a
-        # flake on a busy CI box: SLOW is held for as long as it
-        # takes us to issue + complete the FAST round-trip, then
-        # release it. Pre-fix the FAST round-trip wouldn't even
-        # START until SLOW returned, so we'd see fast_elapsed >>
-        # 2.0 seconds (we hold for as long as the assertion lets
-        # us). Post-fix we expect well under 1 second.
+        # The fast command must NOT have been stalled behind the slow handler, which is held
+        # until this round-trip completes. Generous ceiling so the test isn't a flake on a
+        # busy CI box; we expect well under 1 second.
         assert fast_elapsed < 1.0, (
-            f"FAST command took {fast_elapsed:.3f}s -- accept loop "
-            "appears to be serial (F-merged-025 regression)"
+            f"FAST command took {fast_elapsed:.3f}s -- accept loop appears to be serial"
         )
 
         assert slow_result["v"][1] == "OK slow"

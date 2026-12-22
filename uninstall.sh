@@ -6,9 +6,9 @@
 #   $HOME/.local/share/vcclient-cachy/         (legacy path, same rule, if still present)
 #   $HOME/.local/bin/woys                      (launcher symlink)
 #   $HOME/.local/bin/woys-pw-out               (native PipeWire helper)
-#   $HOME/.local/bin/vcclient-cachy            (deprecated shim from v0.6.x)
+#   $HOME/.local/bin/vcclient-cachy            (old launcher)
 #   $HOME/.config/systemd/user/woys-mic.service
-#   $HOME/.config/systemd/user/woys-chain.service    (RNNoise chain user unit, v0.13.x+)
+#   $HOME/.config/systemd/user/woys-chain.service    (RNNoise chain user unit)
 #   $HOME/.config/systemd/user/vcclient-cachy-mic.service  (legacy)
 #
 # Leaves alone:
@@ -25,8 +25,7 @@
 
 set -euo pipefail
 
-# validate $HOME before
-# deriving the paths we rm-rf below. See install.sh for the
+# Validate $HOME before deriving the paths we rm-rf below. See install.sh for the
 # matching guard.
 if [ -z "${HOME:-}" ]; then
     printf '\n[uninstall] error: HOME is unset; refusing to derive paths.\n' >&2
@@ -77,7 +76,6 @@ say() { printf '\n[uninstall] %s\n' "$*"; }
 # unit file, and unloads the loaded pactl modules. Skipping this leaves
 # an enabled woys-chain.service pointing at a missing binary (re-runs on
 # every login) and the chain modules persist until reboot.
-# F-merged-005 — Phase 6.
 if command -v pactl >/dev/null && pactl info 2>/dev/null | grep -q PipeWire; then
     if [ -x "$APP_HOME/venv/bin/woys" ]; then
         say "tearing down the RNNoise chain (if loaded)…"

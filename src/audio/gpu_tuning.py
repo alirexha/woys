@@ -137,16 +137,14 @@ class _GpuTuningMixin:
                 f"gpu_clock_lock_floor_offset_mhz in config.toml."
             )
 
-        # The plan's hard constraint: clock-lock must use stock or
-        # sub-stock values only. We treat `clocks.max.graphics` as
-        # NVIDIA's documented stock ceiling for this card. If the user's
-        # explicit ceiling overshoots that, refuse - the assistant will
-        # not enable an over-stock-spec lock.
+        # The clock lock must use stock or sub-stock values only. `clocks.max.graphics` is
+        # NVIDIA's documented stock ceiling for this card; refuse an explicit ceiling above
+        # it.
         if max_graphics > 0 and ceiling > max_graphics:
             raise RuntimeError(
                 f"gpu_clock_lock_ceiling_mhz={ceiling} exceeds "
                 f"clocks.max.graphics={max_graphics}; over-stock locks are "
-                f"refused per the v0.11.0 hard-constraint policy."
+                f"refused."
             )
 
         return floor, ceiling
@@ -175,10 +173,10 @@ class _GpuTuningMixin:
         return True, merged
 
     def _apply_gpu_clock_lock(self) -> None:
-        """v0.11.0 - apply nvidia-smi -lgc <floor>,<ceiling>. Hard-fails
+        """Apply nvidia-smi -lgc <floor>,<ceiling>. Hard-fails
         the engine start on any unexpected output / exit code.
 
-        v0.14.0 (area 17 / area 19 / C019): if the previous session's
+        If the previous session's
         revert failed (`gpu_clock_lock_revert_failed=True`), attempt a
         fresh -rgc before applying the new lock. Without this, a stuck
         lock from a prior session compounds with the new -lgc and the
@@ -210,12 +208,9 @@ class _GpuTuningMixin:
         self.stats.gpu_clock_lock_ceiling_mhz = ceiling
 
     def _install_signal_handlers(self) -> None:
-        """v0.14.0 (area 17 / C010): always install SIGTERM/SIGINT handlers
-        at engine.start, regardless of clock-lock state. Pre-v0.14.0 the
-        handler was installed only inside `_apply_gpu_clock_lock`; with
-        the default `gpu_anti_jitter_mode="off"` config, signal-delivered
-        death used Python's default (terminate immediately) and orphaned
-        the inference subprocess + leaked the writer queue.
+        """Always install SIGTERM/SIGINT handlers at engine.start, regardless of clock-lock
+        state. With Python's default handling, a signal would end the process at once,
+        orphan the inference subprocess and leak the writer queue.
 
         Only install on the main thread (signal.signal raises ValueError
         otherwise). Prior handlers (Textual's, CLI's) are saved and
@@ -258,17 +253,14 @@ class _GpuTuningMixin:
         self._prior_signal_handlers.clear()
 
     def _revert_gpu_clock_lock(self) -> None:
-        """v0.11.0 - call nvidia-smi -rgc and restore prior signal
+        """Call nvidia-smi -rgc and restore prior signal
         handlers. Idempotent (safe to call multiple times); a second call
         when the lock isn't active just no-ops.
 
-        v0.14.0 (area 17 / area 19 / C019): track revert success in a
-        separate `gpu_clock_lock_revert_failed` flag. Pre-v0.14.0 the
-        function set `gpu_clock_lock_active=False` whether or not -rgc
-        succeeded, so a sudo-revoked failure left the GPU locked but the
-        engine flagged it as released. Next start saw "fresh state" and
-        applied a new lock on top of the stale one. The new flag lets
-        `_apply_gpu_clock_lock` detect and recover.
+        Track revert success in a separate `gpu_clock_lock_revert_failed` flag. If -rgc
+        fails (e.g. sudo was revoked), the GPU stays locked; without the flag the next start
+        would see "fresh state" and apply a new lock on top of the stale one. With it,
+        `_apply_gpu_clock_lock` can detect and recover.
 
         the `sudo nvidia-smi -rgc`
         call here forks a subprocess and can block up to its timeout. It is
@@ -303,27 +295,20 @@ class _GpuTuningMixin:
         """SIGTERM / SIGINT handler that coordinates clean shutdown.
         Best-effort: a SIGKILL bypasses this entirely.
 
-        the pre-fix handler called
-        `_revert_gpu_clock_lock()` inline, which forks `sudo nvidia-smi`
-        and can block the main thread up to 4 s -- async-signal-unsafe
-        work run on every SIGTERM/SIGINT. A Ctrl-C could hang the process
-        and, if it landed mid-`subprocess.run`, deadlock. The handler now
-        does only fast, fork-free work:
-          1. Record the signal (also a re-entrancy guard for a repeated
-             SIGTERM/SIGINT).
-          2. Set `_stop_event` so the engine threads exit their loops
-             cleanly (drain pacat, release ORT sessions).
-          3. Restore the prior (Textual / CLI) signal handlers.
-          4. Re-raise via `os.kill` so that prior handler runs the rest of
-             the shutdown.
-        The GPU clock-lock revert -- the unsafe part -- now happens on a
-        normal stack in `stop()` via `_revert_gpu_clock_lock()`. It is
-        idempotent, and `_apply_gpu_clock_lock` recovers a stale lock on
-        the next start if a hard kill skips `stop()` entirely.
+        Does only fast, fork-free work. Reverting the clock lock here would fork `sudo
+        nvidia-smi` and could block the main thread up to 4 s, or deadlock if the signal
+        lands mid-`subprocess.run`. The handler:
+        1. Records the signal (also a re-entrancy guard for a repeated SIGTERM/SIGINT).
+        2. Sets `_stop_event` so the engine threads exit their loops cleanly (drain pacat,
+           release ORT sessions).
+        3. Restores the prior (Textual / CLI) signal handlers.
+        4. Re-raises via `os.kill` so that prior handler runs the rest of the shutdown.
+        The GPU clock-lock revert happens on a normal stack in `stop()` via
+        `_revert_gpu_clock_lock()`. It is idempotent, and `_apply_gpu_clock_lock` recovers a
+        stale lock on the next start if a hard kill skips `stop()` entirely.
 
-        v0.14.0 (area 8 / area 17 / C005) note retained: restoring the
-        prior handler *before* re-raising (rather than a `SIG_DFL` clobber)
-        is what keeps Textual's / the CLI's clean-shutdown chain intact.
+        Restoring the prior handler *before* re-raising (rather than a `SIG_DFL` clobber) is
+        what keeps Textual's / the CLI's clean-shutdown chain intact.
         """
         if self._signal_received is not None:
             # A second signal arrived while we were mid-handler. The prior
@@ -350,15 +335,13 @@ class _GpuTuningMixin:
                 signal.signal(signum, signal.SIG_DFL)
 
     def _torch_keepalive_loop(self) -> None:
-        """v0.11.0 - torch.cuda.Stream() based keepalive.
+        """Torch.cuda.Stream() based keepalive.
 
-        Replaces the rc3 ORT-stream keepalive when
-        `gpu_keepalive_torch_stream=True` (or
-        `gpu_anti_jitter_mode in {"keepalive","both"}`). The op is a tiny
-        `tensor.add(1.0)` (1024 fp32 elements ≈ 50 µs of GPU work) issued
-        on a torch CUDA stream that is NOT shared with ORT's session
-        stream - the GPU scheduler can interleave them without
-        serialization, closing the rc3 contention regression.
+        Used instead of the ORT-stream keepalive when `gpu_keepalive_torch_stream=True` (or
+        `gpu_anti_jitter_mode in {"keepalive","both"}`). The op is a tiny `tensor.add(1.0)`
+        (1024 fp32 elements ≈ 50 µs of GPU work) issued on a torch CUDA stream that is NOT
+        shared with ORT's session stream, so the GPU scheduler can interleave them without
+        serialization.
 
         Failure-safe: any exception during stream creation or the hot
         loop logs to `stats.last_error` and exits the thread cleanly.
@@ -425,15 +408,13 @@ class _GpuTuningMixin:
             next_tick = max(next_tick + interval_s, time.perf_counter())
 
     def _keepalive_loop(self) -> None:
-        """v0.10.0-rc3 - periodic tiny ORT op to keep the GPU at boosted
-        clock state during the engine's idle gaps.
+        """Periodic tiny ORT op to keep the GPU at boosted clock state during the engine's
+        idle gaps.
 
-        Background: the v0.10.0-rc1/rc2 evidence (LESSONS §29) showed
-        the laptop GPU's dynamic boost backs off during the ~98 ms
-        mic_read window between chunks. Each chunk's RVC then pays a
-        variable reboost-recovery cost (rvc.run p99 = 68 ms vs p50 =
-        33 ms). nvidia-smi clock log showed 34 % of samples > 100 MHz
-        below median.
+        Background: the laptop GPU's dynamic boost backs off during the ~98 ms mic_read
+        window between chunks. Each chunk's RVC then pays a variable reboost-recovery cost
+        (measured: rvc.run p99 = 68 ms vs p50 = 33 ms, with 34 % of clock samples > 100 MHz
+        below median).
 
         Implementation: at `gpu_keepalive_interval_ms` cadence, run
         the cv (contentvec) ONNX session on a small dummy input
@@ -468,8 +449,8 @@ class _GpuTuningMixin:
                 )
             return
 
-        # v0.10.0-rc3 - keepalive runs at lower priority than the engine
-        # main / writer; the audio path always wins same-class tie-breaks.
+        # The keepalive runs at lower priority than the engine main / writer; the audio path
+        # always wins same-class tie-breaks.
         self._apply_thread_priority(label="keepalive", priority=40)
 
         interval_s = max(0.005, self.cfg.gpu_keepalive_interval_ms / 1000.0)

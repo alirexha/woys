@@ -1,9 +1,8 @@
 """start() after a run that ended without stop() must tear that run down.
 
-A failed warmup, a crash in the chunk loop, or a self-stop all end the
-worker without stop() having run. The TUI's toggle then calls start()
-straight away (the engine reads as not running), and start() used to
-build on top of the leftovers:
+A failed warmup, a crash in the chunk loop, or a self-stop all end the worker without stop()
+having run. The TUI's toggle then calls start() straight away (the engine reads as not
+running), and start() must not build on top of the leftovers:
 
 * it saved `gc.isenabled()` -- already False from the first start -- as
   the state to restore, so GC stayed off for the rest of the process;

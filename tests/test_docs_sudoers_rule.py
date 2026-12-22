@@ -26,7 +26,7 @@ def _rules() -> list[str]:
 
 
 def _allows(rule: str, args: str) -> bool:
-    """sudoers argument matching for the two forms used here: an anchored
+    """Sudoers argument matching for the two forms used here: an anchored
     regex (sudo >= 1.9.10) or a literal argument list."""
     if rule.startswith("^") and rule.endswith("$"):
         return re.fullmatch(rule[1:-1], args) is not None

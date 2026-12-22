@@ -2,17 +2,13 @@
 """Propagate the version in src/woys/__init__.py to every surface that
 carries it.
 
-pre-commit-027 the version lived as a literal
-in pyproject.toml, src/woys/__init__.py, README.md, PROGRESS.md and
-pkg/PKGBUILD, and the four drifted from each other. Hatchling now reads
-__version__ out of src/woys/__init__.py at build time (see
-[tool.hatch.version] in pyproject.toml); this script handles the remaining
-*documentation* surface: the README.md status header. (pkg/PKGBUILD and
-pkg/.SRCINFO were deleted in 0.16.2.)
+Hatchling reads __version__ out of src/woys/__init__.py at build time (see
+[tool.hatch.version] in pyproject.toml); this script handles the remaining *documentation*
+surface: the README.md status header.
 
 Usage::
 
-    # 1. bump src/woys/__init__.py::__version__ by hand
+    # 1. bump src/woys/__init__.py::__version__
     # 2. run:
     python scripts/release.py
     # 3. then `uv pip compile pyproject.toml -o requirements.txt`

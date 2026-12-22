@@ -1,13 +1,7 @@
-# Minimal CI
+# CI: lint, format, types and the tests that need no GPU or PipeWire.
 #
-# Before this workflow every gate in the project notes (ruff, format, mypy --strict,
-# pytest, shellcheck) was honor-system manual; the review found
-# that absence is *why* so many other findings accumulated unobserved.
-#
-# This pipeline enforces the exact commands the project notes documents. It does not
-# attempt GPU/PipeWire/loopback coverage — those tests carry the `slow`,
-# `gpu`, `pipewire`, `audio_loopback`, `real_audio` markers and are excluded
-# by `-m "not slow"`. Certifying the hardware path is F-merged-034, not this.
+# Tests that need the hardware carry the `slow`, `gpu`, `pipewire`,
+# `audio_loopback`, `real_audio` markers and are excluded by `-m "not slow"`.
 name: CI
 
 on:
@@ -66,8 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # shellcheck is preinstalled on ubuntu-latest runners. `-S error` keeps
-      # this gate minimal — error-level only; the warning-level installer
-      # hardening sweep is a separate workstream (F-19-07/10/12-17).
+      # this gate minimal: error-level only.
       - name: shellcheck installers
         run: shellcheck -S error install.sh uninstall.sh
 
@@ -78,13 +71,10 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: uv python install 3.11
       # requirements.txt must be the exact `uv pip compile` output of
-      # pyproject.toml. F-merged-004 regenerated the file
-      # after F-merged-029 made hatch read the version
-      # dynamically; this gate keeps it that way. `uv python install 3.11`
-      # above pins the resolver to the project's floor Python so the
-      # output is deterministic — without it, the runner's default Python
-      # (3.12+) pulls in `setuptools` via torch's `python_full_version >=
-      # '3.12'` marker, diverging from the committed requirements.txt.
+      # pyproject.toml. `uv python install 3.11` above pins the resolver to
+      # the project's floor Python so the output is deterministic: a newer
+      # Python pulls in `setuptools` via torch's `python_full_version >=
+      # '3.12'` marker.
       - name: requirements.txt is in sync with pyproject.toml
         run: |
           uv pip compile pyproject.toml -o requirements.txt --quiet
@@ -94,10 +84,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # F-merged-029: keep src/woys/__init__.py::__version__ in sync with
-      # the documentation surfaces that historically drifted (README.md
-      # "## Status (vX.Y.Z)" header). Run
-      # `python scripts/release.py` after bumping __init__.py to make this
-      # green; the gate fails the build otherwise.
+      # Keep the README.md "## Status (vX.Y.Z)" header in sync with
+      # src/woys/__init__.py::__version__. Run `python scripts/release.py`
+      # after a version bump.
       - name: version drift across user-facing surfaces
         run: bash scripts/check_version_drift.sh

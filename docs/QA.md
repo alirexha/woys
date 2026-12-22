@@ -1,11 +1,7 @@
-# Live QA script — Discord + CS2 round-trip
+# Manual test: Discord and CS2
 
-**This is the human-in-the-loop validation for Definition of Done items
-#2 and #3** (project plan §18). Items requiring you to actually speak into
-your mic and listen via the target app — automation can't fake the routing
-end-to-end without itself becoming a fake.
-
-Run through this once after install. ~10 minutes. Mark the boxes as you go.
+This checks what automatic tests cannot: that you speak into your mic and an app
+gets the converted voice. Run it once after an install. It takes ~10 minutes.
 
 ## Pre-flight
 
@@ -28,8 +24,7 @@ woys run --autostart
 - [ ] TUI displays `RUNNING` after the cold-start chunks finish
 - [ ] `avg per chunk` settles below the chunk length (`chunk_seconds` × 1000)
       within 5 seconds. It counts the work per chunk, not the whole delay.
-      The delay from mic to output is ~640 ms, operating budget ≤700 ms
-      (ADR 0013; the 80 ms target is retired)
+      The delay from mic to output is ~640 ms
 - [ ] Input level meter responds when you speak
 
 In a *second* terminal:
@@ -55,7 +50,7 @@ woys pitch 0
 - [ ] TUI's `pitch` line updates each time
 - [ ] After `pitch 0`, it reads `+0 st`
 
-## Test 2 — Discord receives transformed voice (DoD #2)
+## Test 2 — Discord receives transformed voice
 
 1. Open Discord (closed before? launch it now so it picks up the new mic list).
 2. **User Settings → Voice & Video**:
@@ -77,11 +72,10 @@ woys pitch 0
    second device.
 
 - [ ] Latency between speaking and remote-side hearing feels usable
-      (around 640 ms typical with the v0.12.4 defaults — `chunk_seconds=0.25`
-      and `output_latency_ms=280`, the latter shipping since v0.7.0-rc3)
+      (around 640 ms with the default settings)
 - [ ] No audible chunk-boundary clicks or dropouts during continuous speech
 
-## Test 3 — CS2 receives transformed voice (DoD #3)
+## Test 3 — CS2 receives transformed voice
 
 1. Set the system default input source to `woys-mic`:
 
@@ -101,9 +95,7 @@ woys pitch 0
 
 5. Hop into a casual match.
 
-- [ ] Teammates can hear you (ask in chat or wave at the mic)
-- [ ] Your audio doesn't trip Counter-Strike's anti-shouting filter
-      (it shouldn't — the engine doesn't do anything weird at the codec layer)
+- [ ] Teammates can hear you (ask in chat)
 
 ## Test 4 — engine survives a longer session
 
@@ -124,8 +116,7 @@ In the TUI: press `q`.
 - [ ] TUI exits within 1-2 seconds
 - [ ] Config saved (mtime on `~/.config/woys/config.toml` updates)
 - [ ] `pactl list short sources | grep woys-mic` *still* shows the mic
-      (the systemd unit owns it; engine quit didn't tear it down — that's
-      intentional per Q6)
+      (the systemd unit owns it, so it stays when the engine quits)
 
 To fully tear down everything:
 
@@ -136,12 +127,5 @@ woys pw status   # both False
 
 ## If anything failed
 
-Drop the failure into `docs/TROUBLESHOOTING.md`'s template — open an issue
-on GitHub or ping me directly. The exact `journalctl --user -u
-woys-mic.service` lines around the failure are usually enough.
-
----
-
-**When all 5 tests pass, DoD #2 and #3 are met.** The plan's automated
-checks (verification gates, latency floor) are gated by `pytest` and ran
-green per phase. The human-in-the-loop checks are gated by this script.
+See `docs/TROUBLESHOOTING.md`, or open an issue on GitHub. Include the
+`journalctl --user -u woys-mic.service` lines around the failure.

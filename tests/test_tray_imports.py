@@ -1,11 +1,8 @@
 """Smoke test: `woys tray` module imports cleanly without cli.py running first.
 
-The arch-009 bug was tray.py doing `sys.path.insert(0, str(sys.path[0]))`
-which is a no-op or shadow-clobber depending on cwd; the module only
-worked because cli.py inserted the right path first. This test runs
-`python -c "from woys.tray import cli_tray; assert callable(cli_tray)"`
-in a FRESH subprocess (no cli.main side effects) to confirm the path
-resolution stands on its own.
+tray.py must be importable without cli.py having set up `sys.path` first. This test runs
+`python -c "from woys.tray import cli_tray; assert callable(cli_tray)"` in a FRESH
+subprocess (no cli.main side effects) to confirm the path resolution stands on its own.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -23,8 +20,8 @@ REPO = Path(__file__).resolve().parent.parent
 
 
 def test_tray_module_imports_in_fresh_python() -> None:
-    """A subprocess invocation of `python -c "from woys.tray import ..."`
-    should succeed without any cli.py preamble. arch-009 bug = fail."""
+    """A subprocess invocation of `python -c "from woys.tray import ..."` should succeed
+    without any cli.py preamble."""
     env = os.environ.copy()
     # Mirror the dev install's path setup: src/ on PYTHONPATH so woys is importable.
     src = str(REPO / "src")

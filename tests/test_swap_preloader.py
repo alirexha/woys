@@ -2,18 +2,15 @@
 background thread so the engine worker's chunk-boundary swap hits
 a warm `_rvc_pool` cache.
 
-Pre-fix the engine worker called
-`self._rvc_pool.get_or_create(target)` inside `_apply_one_swap`. On
-a cache miss this costs ~600 ms (ORT session load + cuDNN tune).
-During those 600 ms the engine isn't reading the mic; the writer
-queue drains; the user hears a glitch.
+A cache miss in `self._rvc_pool.get_or_create(target)` costs ~600 ms (ORT session load +
+cuDNN tune). On the engine worker the mic would not be read during that time, the writer
+queue would drain, and the user would hear a glitch.
 
-Post-fix `request_model_swap` puts the target on BOTH `_swap_queue`
-(drained by the engine worker at chunk boundary) AND
-`_swap_preload_queue` (drained by `_swap_preloader_loop` on a
-dedicated thread). The preloader calls `_rvc_pool.get_or_create`
-itself; by the time the worker reaches its swap, the cache is
-warm and the worker's `get_or_create` is a ~10 ms cache hit.
+So `request_model_swap` puts the target on BOTH `_swap_queue` (drained by the engine worker
+at chunk boundary) AND `_swap_preload_queue` (drained by `_swap_preloader_loop` on a
+dedicated thread). The preloader calls `_rvc_pool.get_or_create` itself; by the time the
+worker reaches its swap, the cache is warm and the worker's `get_or_create` is a ~10 ms
+cache hit.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -47,9 +44,8 @@ def test_swap_preload_queue_and_thread_attributes_exist() -> None:
 def test_request_model_swap_enqueues_on_preload_queue(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """`request_model_swap` puts the target on `_swap_preload_queue`
-    so the preloader thread (if running) primes the cache. Pre-fix
-    no preload queue existed."""
+    """`request_model_swap` puts the target on `_swap_preload_queue` so the preloader thread
+    (if running) primes the cache."""
     from audio import engine
 
     eng = engine.RealtimeEngine(engine.EngineConfig())
@@ -168,10 +164,8 @@ def test_preloader_exits_promptly_on_stop_event(
 def test_warmed_pool_makes_chunk_boundary_swap_fast(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The load-bearing claim. With the preloader having primed the
-    cache, the engine worker's `_apply_one_swap` call to
-    `_rvc_pool.get_or_create` is a cache hit (fast). Pre-fix it was
-    a cache miss (~600 ms on the hot path).
+    """With the preloader having primed the cache, the engine worker's `_apply_one_swap`
+    call to `_rvc_pool.get_or_create` is a cache hit (fast).
 
     We simulate by mocking `get_or_create` with a slow first call
     and a fast second call. The preloader's first call pays the

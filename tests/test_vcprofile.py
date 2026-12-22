@@ -1,4 +1,4 @@
-"""Tests for the v0.4.0 .vcprofile shareable-preset format."""
+"""Tests for the .vcprofile shareable-preset format."""
 
 from __future__ import annotations
 
@@ -186,10 +186,8 @@ def test_import_rejects_unsupported_format_version(tmp_path: Path) -> None:
 
 
 # --- .vcprofile forward-compat reader ----------------
-# Pre-fix `import_profile` raised on any `format_version` mismatch -- a
-# share format whose whole purpose is cross-user / cross-version
-# distribution cannot fail-hard on its first revision. The fix adds a
-# migration ladder + clearer error messages.
+# A share format must not break on its first revision, so older files are migrated and newer
+# ones get a clear error message.
 
 
 def _write_vcprofile(path: Path, *, format_version: object, profile_name: str = "x") -> None:
@@ -210,7 +208,7 @@ def _write_vcprofile(path: Path, *, format_version: object, profile_name: str = 
 
 
 def test_import_newer_than_current_says_upgrade_woys(tmp_path: Path) -> None:
-    """Bug-class half-A. A .vcprofile from a future build raises with
+    """A .vcprofile from a future build raises with
     a clear "upgrade woys" message, not a generic 'unsupported'.
     """
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -249,7 +247,7 @@ def test_import_older_than_current_with_registered_migration_migrates_and_warns(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Bug-class half-B. The mechanism: an older format_version with a
+    """The mechanism: an older format_version with a
     registered migration in `_VCPROFILE_MIGRATIONS` imports successfully
     and emits a stderr warning naming the leg. We exercise the
     mechanism by injecting a fake v0 -> v1 migration that fills in
@@ -258,9 +256,8 @@ def test_import_older_than_current_with_registered_migration_migrates_and_warns(
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
     from woys.vcprofile import VCPROFILE_VERSION, _migrate_vcprofile_raw
 
-    # VCPROFILE_VERSION must currently equal 1 for the v0 -> v1 test
-    # leg to map onto the review's "current-1" scenario. If the format
-    # version is bumped in a future commit, this test needs to track.
+    # VCPROFILE_VERSION must currently equal 1 for the v0 -> v1 test leg. If the format
+    # version is bumped, this test needs to change with it.
     assert VCPROFILE_VERSION == 1, (
         "this test exercises v0 -> v1 migration; bump the source/target "
         "versions if VCPROFILE_VERSION moves"

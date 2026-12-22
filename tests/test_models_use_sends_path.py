@@ -1,8 +1,7 @@
 """`woys models use` sends the resolved model path to the running TUI.
 
-It used to send only the file stem, so `models use /ext/bar.onnx` failed
-("no such model: 'bar'") and `models use /ext/foo.onnx` silently swapped
-to the library's foo.onnx instead, persisted it, and exited 0.
+Sending only the file stem would make `models use /ext/bar.onnx` fail ("no such model:
+'bar'") and `models use /ext/foo.onnx` silently swap to the library's foo.onnx instead.
 """
 
 from __future__ import annotations

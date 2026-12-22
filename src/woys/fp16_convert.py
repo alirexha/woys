@@ -4,7 +4,7 @@ Halves the on-disk size of `rmvpe_wrapped.onnx` and (optionally)
 `contentvec-f.onnx`. Outputs land alongside the inputs as
 `<name>-fp16.onnx`, which the engine auto-picks at start time.
 
-Quality notes (validated on this CachyOS / RTX 2070 host):
+Quality notes (measured on an RTX 2070 Mobile):
 
   * **rmvpe (pitch detector)** - fp16 inference produces pitch values within
     0.1 Hz of the fp32 baseline on a 220 Hz sustained voiced test. Safe to

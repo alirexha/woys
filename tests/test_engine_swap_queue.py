@@ -1,22 +1,14 @@
-"""the model-swap
+"""The model-swap
 queue + per-call completion events.
 
-Pre-fix:
-- F-03-02: `request_model_swap` overwrote a single `_pending_model_
-  swap: Path` slot, and `_swap_done` was a SHARED `threading.Event`
-  that all waiters watched. Two rapid swap requests collapsed:
-  voiceB overwrote voiceA in the slot; the worker applied voiceB
-  only; the broadcast `_swap_done.set()` released ALL waiters --
-  Job A reported "done" even though voiceA was NEVER loaded. Hard
-  Rule 2 silent-failure.
-- F-13-12: `_swap_done.set()` had three setters, all inside
-  `_maybe_swap_model` (engine thread). `stop()` never set it -- so
-  the "queue a swap, toggle off" sequence left a JobRegistry daemon
-  thread parked for the full 10 s timeout.
+With a single pending slot and one shared event:
+  - two rapid swap requests would collapse (voiceB overwrites voiceA) and Job A would report
+    "done" although voiceA was NEVER loaded;
+  - "queue a swap, toggle off" would leave a JobRegistry daemon thread waiting for the full
+    10 s timeout.
 
-Post-fix `request_model_swap` returns a per-call
-`threading.Event`; the worker drains the queue in order and sets
-each event when ITS swap completes; `stop()` resolves every
+`request_model_swap` therefore returns a request with its own event; the worker drains the
+queue in order and sets each event when ITS swap completes; `stop()` resolves every
 outstanding event in teardown so callers never park.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
@@ -37,11 +29,8 @@ if str(REPO / "src" / "server") not in sys.path:
 
 
 def test_request_model_swap_returns_per_call_request() -> None:
-    """Pin the API contract: F-23-17 widened the return
-    type from `threading.Event` to `_SwapRequest` so callers can
-    read `.error` after `.completion.wait()`. Two requests carry
-    DIFFERENT events (no shared broadcast); the original F-03-02
-    invariant still holds at the event level."""
+    """Pin the API contract: the return type is `_SwapRequest`, so callers can read `.error`
+    after `.completion.wait()`. Two requests carry DIFFERENT events (no shared broadcast)."""
     from audio import engine
 
     eng = engine.RealtimeEngine(engine.EngineConfig())
@@ -52,7 +41,7 @@ def test_request_model_swap_returns_per_call_request() -> None:
     assert isinstance(r1.completion, threading.Event)
     assert isinstance(r2.completion, threading.Event)
     assert r1 is not r2 and r1.completion is not r2.completion, (
-        "F-03-02: each request must return its OWN event; pre-fix "
+        "each request must return its OWN event; "
         "the shared `_swap_done` broadcast released all waiters when "
         "the first swap completed"
     )
@@ -60,10 +49,7 @@ def test_request_model_swap_returns_per_call_request() -> None:
 
 
 def test_two_rapid_swaps_both_queue_and_apply_in_order() -> None:
-    """Bug-class test for F-03-02. Two distinct rapid swaps must
-    BOTH land in the queue and BOTH apply (in order). Pre-fix the
-    second overwrote the first in the single-slot and only one
-    actually loaded; voice A was silently dropped."""
+    """Two distinct rapid swaps must BOTH land in the queue and BOTH apply (in order)."""
     from audio import engine
 
     eng = engine.RealtimeEngine(engine.EngineConfig())
@@ -113,8 +99,7 @@ def test_each_completion_event_fires_only_when_its_own_swap_completes() -> None:
     fake_apply(req_a)
     assert r1.completion.is_set(), "voice A's event must be set after voice A applies"
     assert not r2.completion.is_set(), (
-        "voice B's event must NOT be set yet -- pre-fix the shared "
-        "broadcast would falsely release it here"
+        "voice B's event must NOT be set yet -- the shared broadcast would falsely release it here"
     )
     # Now apply B.
     req_b = eng._swap_queue.get_nowait()
@@ -123,11 +108,8 @@ def test_each_completion_event_fires_only_when_its_own_swap_completes() -> None:
 
 
 def test_stop_resolves_outstanding_swap_waiters_promptly() -> None:
-    """Bug-class test for F-13-12. Queue a swap, then call stop().
-    The per-call event MUST be set during teardown -- pre-fix `stop()`
-    never touched `_swap_done`, so a JobRegistry waiter parked for
-    the full 10 s timeout on the "queue a swap, toggle off"
-    sequence."""
+    """Queue a swap, then call stop(). The per-call event MUST be set during teardown, or a
+    JobRegistry waiter parks for the full 10 s timeout."""
     from audio import engine
 
     eng = engine.RealtimeEngine(engine.EngineConfig())
@@ -141,10 +123,10 @@ def test_stop_resolves_outstanding_swap_waiters_promptly() -> None:
     elapsed = time.monotonic() - t0
 
     assert req.completion.is_set(), (
-        "F-13-12: stop() must resolve outstanding swap events so "
+        "stop() must resolve outstanding swap events so "
         "callers don't park for the full 10s JobRegistry timeout"
     )
-    # F-23-17: a swap resolved by `stop()` must carry an
+    # A swap resolved by `stop()` must carry an
     # error so callers know the swap was NOT applied.
     assert req.error is not None
     assert "stopped" in str(req.error).lower()
@@ -154,9 +136,8 @@ def test_stop_resolves_outstanding_swap_waiters_promptly() -> None:
 
 
 def test_request_model_swap_after_stop_resolves_immediately() -> None:
-    """F-13-12 sister case: a caller that races stop() and submits
-    a swap AFTER stop() completed gets an immediately-resolved
-    event (with `error` set on the _SwapRequest)."""
+    """A caller that races stop() and submits a swap AFTER stop() completed gets an
+    immediately-resolved event (with `error` set on the _SwapRequest)."""
     from audio import engine
 
     eng = engine.RealtimeEngine(engine.EngineConfig())
@@ -165,17 +146,15 @@ def test_request_model_swap_after_stop_resolves_immediately() -> None:
 
     req = eng.request_model_swap(Path("/tmp/late.onnx"))
     assert req.completion.is_set(), "swap submitted to a stopped engine must resolve immediately"
-    # F-23-17: the stopped-engine fast-fail must surface
+    # The stopped-engine fast-fail must surface
     # via `req.error` so the TUI can route to record_error.
     assert req.error is not None
     assert "stopped" in str(req.error).lower()
 
 
 def test_swap_queue_uses_queue_Queue_not_single_slot() -> None:
-    """Structural pin: `_swap_queue` exists and is a `queue.Queue`,
-    not a single-slot field. A future refactor that reintroduces the
-    single-slot pattern would silently re-enable the F-03-02
-    collapse-on-rapid-swap bug."""
+    """Structural pin: `_swap_queue` exists and is a `queue.Queue`, not a single-slot field,
+    which would lose one of two rapid swaps."""
     import queue as _queue
 
     from audio import engine
@@ -184,12 +163,12 @@ def test_swap_queue_uses_queue_Queue_not_single_slot() -> None:
     assert isinstance(eng._swap_queue, _queue.Queue)
     # The single-slot `_pending_model_swap` should be GONE.
     assert not hasattr(eng, "_pending_model_swap"), (
-        "the pre-fix `_pending_model_swap` single-slot field must be "
+        "the `_pending_model_swap` single-slot field must be "
         "removed -- its presence would mean someone re-introduced the "
-        "F-03-02 collapse-on-rapid-swap bug class"
+        "lost-swap bug"
     )
     # The shared broadcast Event should be GONE too.
     assert not hasattr(eng, "_swap_done"), (
-        "the pre-fix `_swap_done` shared broadcast Event must be "
+        "the `_swap_done` shared broadcast Event must be "
         "removed -- callers must wait on per-call events instead"
     )

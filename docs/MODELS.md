@@ -21,9 +21,7 @@ All weights cache under:
 | `<your-voice>.onnx`       | Whatever voice models you drop in here              | varies |
 
 > Old versions of woys also kept `hubert_base.pt` (~180 MB) for the
-> fairseq embedder fallback. Since v0.8.0 the embedder is always ONNX
-> contentvec; `hubert_base.pt` is no longer needed and is no longer
-> downloaded.
+> fairseq embedder. It is no longer needed; you can delete it.
 
 **Licenses of these files.** The MIT License of woys covers its code, not the
 models. woys never redistributes them: `scripts/download_weights.py` fetches
@@ -99,7 +97,7 @@ loads on engine start.
 
 ## Converting `.pth` → `.onnx`
 
-As of v0.2.0, `woys convert` is the one-liner path:
+`woys convert` does it in one step:
 
 ```
 woys convert /path/to/your-voice.pth
@@ -204,8 +202,6 @@ and change `feats` to `(1, 200, 256)`.
 
 For nono (no-f0) models, swap to `..._nono_ONNX` and drop the `pitch`/`pitchf`
 inputs.
-
-### (v0.2.0+ has the convert subcommand — see top of this section.)
 
 ## Voice quality tips
 

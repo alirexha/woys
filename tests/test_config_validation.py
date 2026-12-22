@@ -1,21 +1,14 @@
 """per-field type + sane-range validation
 for AppConfig and `.vcprofile` import.
 
-Pre-fix:
-- `AppConfig(**fields_in)` in `tui/config.py:489` accepted any TOML
-  value (dataclasses do not enforce annotations). `chunk_seconds =
-  "fast"` crashed deep in `_run_loop`.
-- `.vcprofile`'s `setattr(tmp_cfg, k, v)` loop accepted any value.
-  A shared `.vcprofile` with `chunk_seconds = -1` was a DoS class --
-  the project's primary threat surface (cross-user share artifacts
-  are by definition untrusted).
-- The contrast: the engine hard-fails a bad `embedder` (engine.py:
-  1567-1569). The pattern was just not applied to numeric / bool
-  fields.
+Dataclasses do not enforce annotations, so without validation:
+  - `chunk_seconds = "fast"` in the TOML would crash deep in `_run_loop`;
+  - a shared `.vcprofile` (untrusted by definition) with `chunk_seconds = -1` would make
+    woys unusable.
 
-Post-fix the same `_FIELD_VALIDATORS` table gates both surfaces:
-- `load_config` (user-owned TOML): warn-to-stderr + reset to default.
-- `vcprofile.import_profile` (untrusted artifact): raise ValueError.
+The same `_FIELD_VALIDATORS` table gates both surfaces:
+  - `load_config` (user-owned TOML): warn-to-stderr + reset to default.
+  - `vcprofile.import_profile` (untrusted artifact): raise ValueError.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -126,9 +119,8 @@ def test_load_config_warns_and_defaults_on_string_for_float(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The review's test: a `chunk_seconds = "fast"` in config gives a
-    clear per-field error on stderr, not a deep traceback. The user
-    keeps a working config; only the bad field is reset."""
+    """A `chunk_seconds = "fast"` in config gives a clear per-field error on stderr, not a
+    deep traceback. The user keeps a working config; only the bad field is reset."""
     from audio.engine import EngineConfig
     from tui.config import load_config
 
@@ -228,10 +220,8 @@ def _write_vcprofile_with_bad_field(path: Path, body: str) -> None:
 
 
 def test_vcprofile_import_refuses_chunk_seconds_negative(tmp_path: Path) -> None:
-    """The review's bug-class test: a `.vcprofile` with
-    `chunk_seconds = -1` is a DoS class -- the importer must REFUSE,
-    not warn-and-default. (`.vcprofile` is the untrusted-artifact
-    surface; `load_config` is the user-owned surface.)"""
+    """The importer must REFUSE a `.vcprofile` with `chunk_seconds = -1`, not
+    warn-and-default. (`.vcprofile` is untrusted; `load_config` reads the user's own file.)"""
     from woys.vcprofile import import_profile
 
     bad = tmp_path / "evil.vcprofile"

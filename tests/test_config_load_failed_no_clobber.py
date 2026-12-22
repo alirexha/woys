@@ -1,10 +1,9 @@
 """A config.toml that fails to load must never be overwritten.
 
-load_config falls back to in-memory defaults when the file is malformed or
-unreadable (so woys still starts), and tells the user "the file was NOT
-touched". Pre-fix the very next save -- `woys profile save`, `models use`,
-or simply quitting the TUI -- wrote those defaults over the file and deleted
-every saved profile, the pinned `_user_overrides` and the model path.
+load_config falls back to in-memory defaults when the file is malformed or unreadable (so
+woys still starts), and tells the user "the file was NOT touched". The next save (`woys
+profile save`, `models use`, or quitting the TUI) must not write those defaults over the
+file and delete every saved profile, the pinned `_user_overrides` and the model path.
 """
 
 from __future__ import annotations

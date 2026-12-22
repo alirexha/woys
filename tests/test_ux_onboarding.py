@@ -1,5 +1,5 @@
 """/
-F-23-15 / F-23-16 / F-23-19: the UX onboarding batch.
+The UX onboarding batch.
 
 Each behaviour the batch is supposed to deliver gets a focused test here.
 The TUI itself is exercised against `WoysApp` instances constructed with
@@ -27,7 +27,7 @@ if str(REPO / "src" / "server") not in sys.path:
 
 
 # ---------------------------------------------------------------------------
-# F-23-14: EngineStats.last_error_ts + chunk-success auto-clear
+# EngineStats.last_error_ts + chunk-success auto-clear
 # ---------------------------------------------------------------------------
 
 
@@ -60,7 +60,7 @@ def test_last_error_ts_advances_on_subsequent_record_error() -> None:
 
 
 # ---------------------------------------------------------------------------
-# F-23-04 / F-23-14 / F-23-19: StatusPanel render variations
+# StatusPanel render variations
 # ---------------------------------------------------------------------------
 
 
@@ -160,7 +160,7 @@ def test_fmt_age_buckets() -> None:
 
 
 # ---------------------------------------------------------------------------
-# F-23-11 / F-23-15: pitch toast on every change + warn past ±24
+# Pitch toast on every change + warn past ±24
 # ---------------------------------------------------------------------------
 
 
@@ -224,7 +224,7 @@ def test_pitch_warn_fires_once_per_crossing() -> None:
 
 
 # ---------------------------------------------------------------------------
-# F-23-13: ? opens HelpScreen modal
+# ? opens HelpScreen modal
 # ---------------------------------------------------------------------------
 
 
@@ -246,7 +246,7 @@ async def test_help_screen_opens_on_question_mark() -> None:
 
 
 # ---------------------------------------------------------------------------
-# F-23-09: CLI prompts on profile delete + models download
+# CLI prompts on profile delete + models download
 # ---------------------------------------------------------------------------
 
 

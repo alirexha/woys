@@ -1,10 +1,9 @@
-"""the SIGTERM/SIGINT handler must be
+"""The SIGTERM/SIGINT handler must be
 async-signal-safe -- fast, fork-free, and re-entrant.
 
-Pre-fix `_signal_handler_revert_lock` called `_revert_gpu_clock_lock()`
-inline, which forks `sudo nvidia-smi` and can block the main thread up to
-its 4 s timeout on *every* signal. A Ctrl-C could hang the process and, if
-it landed mid-`subprocess.run`, deadlock.
+Calling `_revert_gpu_clock_lock()` inside the handler would fork `sudo nvidia-smi` and could
+block the main thread up to its 4 s timeout on *every* signal, or deadlock if the signal
+lands mid-`subprocess.run`.
 
 These tests invoke the handler directly with `os.kill` stubbed (so the test
 process is never actually signalled) and assert it does only the safe work:
@@ -39,11 +38,10 @@ def _mk_engine() -> object:
 def test_signal_handler_does_no_fork_or_subprocess_work(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The bug-class test. The handler must NOT call `_revert_gpu_clock_lock`
+    """The handler must NOT call `_revert_gpu_clock_lock`
     or `_run_nvidia_smi` -- those fork `sudo nvidia-smi` and block up to 4 s.
 
-    Pre-fix the handler calls `_revert_gpu_clock_lock()` inline, so the
-    `unsafe` tripwire list is non-empty and `assert unsafe == []` fails.
+    The `unsafe` tripwire list must stay empty.
     """
     eng = _mk_engine()
     # Real `_restore_prior_signal_handlers` runs on an empty dict (no-op);
@@ -74,9 +72,8 @@ def test_signal_handler_does_no_fork_or_subprocess_work(
 
 
 def test_signal_handler_reentrancy_guard(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A repeated SIGTERM/SIGINT must not redo the handler's work -- the
-    second invocation only re-raises (the review's "repeated SIGTERM"
-    requirement). Pre-fix there is no guard, so the restore runs twice."""
+    """A repeated SIGTERM/SIGINT must not redo the handler's work: the second invocation
+    only re-raises."""
     eng = _mk_engine()
 
     reraised: list[int] = []

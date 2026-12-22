@@ -1,12 +1,8 @@
-"""the TUI's `_refresh_stats` must not
+"""The TUI's `_refresh_stats` must not
 swallow engine errors.
 
-Pre-fix `_refresh_stats` wrapped its *entire* body -- including the
-`last_error` -> toast escalation -- in a bare `except Exception: pass`,
-justified only for the startup window before the widget tree is realized.
-So any widget-render hiccup silently swallowed engine errors, and the bare
-`pass` ran forever with no log and no counter -- a silent-fallback in the
-observability surface itself.
+The `last_error` -> toast escalation must not sit inside the `try` that swallows widget
+errors during startup, or a widget-render hiccup would hide engine errors too.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -32,10 +28,7 @@ def _raise(*_a: object, **_k: object) -> object:
 def test_refresh_stats_toast_fires_even_when_widget_render_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The bug-class test: the `last_error` -> toast escalation must fire
-    even when `query_one` raises. Pre-fix the toast block sat inside the
-    blanket `try`, so a widget hiccup swallowed it -> `notes` stays empty.
-    """
+    """The `last_error` -> toast escalation must fire even when `query_one` raises."""
     from tui.app import WoysApp
     from tui.config import AppConfig
 

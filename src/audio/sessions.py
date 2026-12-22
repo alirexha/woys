@@ -25,7 +25,7 @@ if hasattr(ort, "preload_dlls"):
 
 
 def _preload_trt_dlls() -> bool:
-    """v0.8.1 - preload TensorRT shared libraries so ORT's TRT EP can
+    """Preload TensorRT shared libraries so ORT's TRT EP can
     resolve `libnvinfer.so.10`. The pip-installed `tensorrt-cu12`
     package puts its libs under
     `<venv>/lib/python3.11/site-packages/tensorrt_libs/` which isn't
@@ -67,34 +67,15 @@ def _preload_trt_dlls() -> bool:
 _TRT_PRELOAD_OK = _preload_trt_dlls()
 
 
-# v0.7.0-rc10: HEURISTIC → EXHAUSTIVE. The rc8 tail-chunk capture +
-# rc9 broader pre-warm together pinned the inference p99 spike to
-# cuDNN heuristic algo selection: even after rc9 pre-warmed every
-# audio16_len soxr emits (1957/1958/2446/2447), p99 stayed at ~96 ms.
-# rc9's tail log showed two distinct slow patterns - `rvc_ms` 64-72
-# ms (one shape group) and `rvc_ms` 47-48 ms + `rmvpe_ms` 17 ms
-# (other shape group). The heuristic was picking different,
-# intrinsically slower, algos for the alternating shapes.
+# EXHAUSTIVE: cuDNN times the candidate algorithms and picks the fastest one per input
+# shape. The HEURISTIC search picked slower algorithms for some of the alternating input
+# lengths soxr emits (1957/1958/2446/2447), which kept the inference p99 at ~96 ms.
 #
-# v0.7.0-rc1's pre-rejection of EXHAUSTIVE was based on the autotune
-# lump: a 50-100 ms one-time cost per first-encounter shape. At
-# chunk_seconds=0.10 / 0.15, paying that cost mid-realtime made the
-# first 5-10 chunks miss budget. rc9's broader pre-warm changes
-# that calculation: the autotune lump is now paid during warmup
-# (engine.start() before _run_loop), not realtime. Net startup
-# cost: another ~0.5-1 s on top of rc9's already-extended warmup.
-# Acceptable trade for letting cuDNN pick the FASTEST algo per
-# shape rather than a heuristic guess.
+# The timed search costs 50-100 ms once per new shape. The pre-warm in engine.start() covers
+# every shape, so that cost is paid at startup (~0.5-1 s more), not during realtime audio.
 #
-# v0.2.0 - v0.7.0-rc9 history preserved for context:
-#   v0.2.0 default - picks fastest steady-state algo per shape but
-#   eats 50-100 ms autotune the first time each shape lands.
-#   HEURISTIC (rc1+) picked a near-optimal algo from a heuristic
-#   without any timed search - slightly slower steady-state but no
-#   autotune lump.
 #
-# Setting can still be flipped back via the env var if EXHAUSTIVE
-# regresses or if a future ORT release improves HEURISTIC.
+# Can be switched back via the env var if HEURISTIC works better with another ORT release.
 _CUDNN_ALGO_SEARCH = "EXHAUSTIVE"
 
 
@@ -120,12 +101,12 @@ def _cuda_provider_entry() -> tuple[str, dict[str, object]]:
         "CUDAExecutionProvider",
         {
             "device_id": 0,
-            # v0.7.0-rc12: kNextPowerOfTwo → kSameAsRequested.
-            # See engine history below for full context.
+            # kSameAsRequested: grow the arena by what is needed, not to the next power of
+            # two.
             "arena_extend_strategy": "kSameAsRequested",
             "cudnn_conv_algo_search": _CUDNN_ALGO_SEARCH,
             "do_copy_in_default_stream": True,
-            # B54 / corr-023: bool, not the string "1". ORT's CUDA EP option
+            # Bool, not the string "1". ORT's CUDA EP option
             # parser accepts both, but every other entry in this dict uses
             # native types - be consistent.
             "cudnn_conv_use_max_workspace": True,
@@ -147,12 +128,10 @@ class CpuFallbackError(RuntimeError):
     """ONNX Runtime bound a session CPU-only: either the CUDA execution
     provider failed to bind, or this onnxruntime build has none at all.
 
-    Realtime RVC on CPU runs ~10-50x over the chunk-period latency budget,
-    so a CPU-bound session is a non-functional state, not a degraded one.
-    Pre-fix `_make_session` appended `CPUExecutionProvider` as an
-    unconditional landing pad and never checked `get_providers()`, so a
-    broken onnxruntime-gpu wheel / NVIDIA driver / missing `preload_dlls()`
-    produced a working-looking but unusable engine with no error anywhere.
+    Realtime RVC on CPU runs ~10-50x over the chunk-period latency budget, so a CPU-bound
+    session does not work at all. A broken onnxruntime-gpu wheel / NVIDIA driver / missing
+    `preload_dlls()` must therefore be an error, not a silent fallback to
+    `CPUExecutionProvider`.
     """
 
 
@@ -169,7 +148,7 @@ def _assert_session_gpu_bound(
     available: list[str],
     allow_cpu_fallback: bool,
 ) -> None:
-    """Hard-fail a CPU-bound session (F-merged-001).
+    """Hard-fail a CPU-bound session.
 
     Raise `CpuFallbackError` when the session bound CPU-only, unless the
     test-only `allow_cpu_fallback` is set (the engine then records it in
@@ -202,7 +181,7 @@ def _assert_session_gpu_bound(
 def _make_session(
     path: Path, *, use_tensorrt: bool = True, allow_cpu_fallback: bool = False
 ) -> ort.InferenceSession:
-    """v0.8.1 - try TensorRT EP first, fall back to CUDA EP per session.
+    """Try TensorRT EP first, fall back to CUDA EP per session.
 
     ORT's TRT EP fails session initialization (not just the TRT
     subgraph) when it encounters operators it can't handle -
@@ -258,11 +237,10 @@ def _make_session(
             _TRT_INIT_ERRORS.pop(path.name, None)
             return sess
         except CpuFallbackError:
-            # A CpuFallbackError means TRT/CUDA both failed to bind and the
-            # session is CPU-only -- that is the F-merged-001 hard-fail, not
-            # a "TRT couldn't partition the graph" retry condition. Re-raise;
-            # rebuilding with the CUDA-only providers below would just bind
-            # CPU again.
+            # A CpuFallbackError means TRT/CUDA both failed to bind and the session is
+            # CPU-only. That is a hard failure, not a "TRT couldn't partition the graph"
+            # retry condition. Re-raise; rebuilding with the CUDA-only providers below would
+            # just bind CPU again.
             raise
         except Exception as e:
             # TRT couldn't parse / partition the graph. Log the
@@ -289,11 +267,10 @@ def _make_session(
 class RvcSessionPool:
     """Per-path cache of `ort.InferenceSession` objects.
 
-    Hot-swap performance was the v0.4.x P0: every `models use` rebuilt the
-    session from scratch, including cudnn EXHAUSTIVE algo-tuning, costing
-    ~1.5 s + a 305 ms first-chunk inference burst. This pool keeps a small
-    set of cached sessions; second swap to an already-seen voice is a
-    pointer swap (~10 ms total).
+    Rebuilding the session on every `models use`, including cudnn EXHAUSTIVE algo-tuning,
+    would cost ~1.5 s + a 305 ms first-chunk inference burst. This pool keeps a small set of
+    cached sessions; a second swap to an already-seen voice is a pointer swap (~10 ms
+    total).
 
     LRU eviction keeps VRAM bounded - a session uses ~150 MiB resident,
     so the default `max_size=4` caps voice-model VRAM at ~600 MiB on top
@@ -314,7 +291,7 @@ class RvcSessionPool:
         self._access_order: list[Path] = []
         self._max_size = max(1, max_size)
         self._lock = threading.Lock()
-        # v0.8.1: pool sessions inherit the engine's TRT preference. The
+        # Pool sessions inherit the engine's TRT preference. The
         # engine constructs the pool with `use_tensorrt=cfg.use_tensorrt`
         # so RVC voice loads share whatever EP path the engine wants.
         self._use_tensorrt = use_tensorrt
@@ -357,11 +334,8 @@ class RvcSessionPool:
                 return self._cache[key]
             self._cache[key] = sess
             self._access_order.append(key)
-            # B26 / corr-006: the pre-v0.8.0 `if evicted != key` guard was
-            # dead - `key` was just appended at -1, the pop comes from index
-            # 0, so evicted == key only when len == 1 (and then we DO want
-            # to evict, never reaching this branch). Just unconditionally
-            # drop.
+            # `key` was just appended at -1 and the pop comes from index 0, so the evicted
+            # entry is never the new one here.
             while len(self._access_order) > self._max_size:
                 self._cache.pop(self._access_order.pop(0), None)
         return sess

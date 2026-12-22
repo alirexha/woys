@@ -1,19 +1,18 @@
 """PipeWire integration: persistent virtual mic via `pactl` modules.
 
-Architecture (matches Q6 - persistent woys-mic):
-  Boot/login → systemd user unit `woys-mic.service` runs
-  `woys pw setup`, which loads two PipeWire modules:
+Architecture (persistent woys-mic):
+  Boot/login → systemd user unit `woys-mic.service` runs `woys pw setup`, which loads two
+  PipeWire modules:
     1. module-null-sink  →  WoysSink (apps see it as an audio output)
-    2. module-remap-source master=WoysSink.monitor → woys-mic
-       (Discord/CS2 see it as a microphone)
+    2. module-remap-source master=WoysSink.monitor → woys-mic (Discord/CS2 see it as a
+       microphone)
 
   The engine writes transformed audio to WoysSink; everyone listening
   on woys-mic hears it. The modules persist across engine start/stop -
   Discord can lock onto woys-mic once and forget about it.
 
-v0.6.5 - the source name was renamed `vcclient-mic` → `woys-mic`. Probe
-and teardown also recognise the legacy name so users upgrading from
-v0.6.4 or earlier get the orphan module cleared on next setup.
+Probe and teardown also recognise the older source name `vcclient-mic`, so the orphan module
+of a very old install is cleared on the next setup.
 
 We do NOT use `object.linger=true`: pactl-loaded modules already persist past
 the loading client's lifetime (modules are server-side state). Linger would
@@ -34,12 +33,10 @@ from dataclasses import dataclass
 # Names that survive across runs and uninstalls.
 SINK_NAME = "WoysSink"
 SOURCE_NAME = "woys-mic"
-# v0.13.3 descriptions. pipewire-pulse's pactl breaks spaces inside
-# `device.description=...` (the value is split on whitespace before the
-# proplist parser sees it). Hyphenated tokens render verbatim in app
-# device pickers, so we use them as a space substitute. The two values
-# below are what users will see in pavucontrol / Discord / Telegram /
-# CS2 input device dropdowns:
+# pipewire-pulse's pactl breaks spaces inside `device.description=...` (the value is split
+# on whitespace before the proplist parser sees it). Hyphenated tokens render verbatim in
+# app device pickers, so we use them as a space substitute. The two values below are what
+# users see in pavucontrol / Discord / Telegram / CS2 input device dropdowns:
 #
 #   woys-no-cleanup      ← raw, low-latency woys-mic source (this file)
 #   woys-clean     ← cleaned RNNoise output (chain.py adds it)
@@ -50,25 +47,22 @@ SOURCE_NAME = "woys-mic"
 SINK_DESC = "_internal-woys-engine-output"
 SOURCE_DESC = "woys-no-cleanup"
 
-# v0.14.1 - description applied to woys-mic when the RNNoise chain is
+# Description applied to woys-mic when the RNNoise chain is
 # active (chain.setup() reloads the remap-source with this). Apps that
 # show descriptions then see only `woys-clean` as a non-internal
 # option in their input picker; users who explicitly want raw bypass
 # can still pick `woys-mic` by exact name. chain.teardown() reverts
 # back to SOURCE_DESC.
 #
-# Hard limit: pulseaudio compat (libpulse, used by pavucontrol /
-# Telegram / Discord / KDE Volume Mixer) enumerates ALL sources
-# regardless of node.passive / node.virtual / object.register=false.
-# No property hides a node from pactl listings - we tested. The
-# `_internal-` description prefix is the only signal those apps will
-# render to a user. node.passive=true is set anyway, for any future
-# PipeWire-native consumer that does respect it.
+# Hard limit: pulseaudio compat (libpulse, used by pavucontrol / Telegram / Discord / KDE
+# Volume Mixer) enumerates ALL sources regardless of node.passive / node.virtual /
+# object.register=false. No property hides a node from pactl listings. The `_internal-`
+# description prefix is the only signal those apps render. node.passive=true is set anyway,
+# for any future PipeWire-native consumer that does respect it.
 SOURCE_DESC_CHAIN_ACTIVE = "_internal-raw-bypass"
 
-# v0.6.5 - pre-rename source name. Probe / teardown still recognise it so
-# v0.6.4-and-earlier users can be cleanly upgraded on next `woys pw setup`.
-# Safe to remove in a future major when no in-the-wild install can have it.
+# Older source name. Probe / teardown still recognise it so very old installs are cleaned up
+# on the next `woys pw setup`.
 LEGACY_SOURCE_NAME = "vcclient-mic"
 _SINK_DESC_ESCAPED = SINK_DESC
 _SOURCE_DESC_ESCAPED = SOURCE_DESC
@@ -93,7 +87,7 @@ class VirtualMicState:
 
 
 def _c_locale_env() -> dict[str, str]:
-    """env for parsing subprocesses. pactl / pw-cli /
+    """Env for parsing subprocesses. pactl / pw-cli /
     pw-link output is localised; our parsers key off literal English
     tokens (`Description: `, `Source #`, ...), so on a non-English
     `$LANG` every parse silently misses and the device list comes back
@@ -116,9 +110,8 @@ def _run_pactl(args: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def get_default_sink() -> str:
-    """The system default sink's name (`pactl get-default-sink`), or '' on
-    error. used to detect the v0.14.2 hijack where the
-    default sink was left pointed at a woys null-sink."""
+    """The system default sink's name (`pactl get-default-sink`), or '' on error. Used to
+    detect a default sink that points at a woys null-sink."""
     try:
         out = _run_pactl(["get-default-sink"])
     except PipeWireError:
@@ -188,7 +181,7 @@ def _destroy_orphan_nodes() -> None:
     current_id: str | None = None
     ids_to_destroy: list[str] = []
     for raw_line in out.stdout.splitlines():
-        line = raw_line.rstrip()  # B45 / quality-010: stop shadowing the loop var
+        line = raw_line.rstrip()  # Stop shadowing the loop var
         if line.lstrip().startswith("id ") and ", type" in line:
             tok = line.lstrip().split(",", 1)[0]  # "id 89"
             current_id = tok.split()[1]
@@ -225,8 +218,8 @@ def get_state() -> VirtualMicState:
 
 
 def _find_legacy_source_module_id() -> int | None:
-    """v0.6.5 - module id of any pre-rename `vcclient-mic` remap-source, or
-    None. Used to clear orphans during upgrade."""
+    """Module id of any old `vcclient-mic` remap-source, or None. Used to clear orphans
+    during upgrade."""
     for mod_id, name, args in _list_modules():
         if name == "module-remap-source" and f"source_name={LEGACY_SOURCE_NAME}" in args:
             return mod_id
@@ -234,7 +227,7 @@ def _find_legacy_source_module_id() -> int | None:
 
 
 def _unload_legacy_source() -> None:
-    """v0.6.5 - best-effort unload of any pre-rename source module.
+    """Best-effort unload of any pre-rename source module.
 
     Safe to call on fresh installs (no-op if nothing matches). Failures
     are silently ignored - the worst case is one orphan module that
@@ -261,9 +254,8 @@ class VirtualMic:
     def ensure(self) -> VirtualMicState:
         """Load both modules if they aren't already present.
 
-        v0.6.5: also clears any pre-rename `vcclient-mic` remap-source
-        before checking state, so an upgrade from v0.6.4 or earlier can't
-        end up with both old and new sources side-by-side.
+        Also clears an old `vcclient-mic` remap-source before checking state, so an upgrade
+        can't end up with both old and new sources side-by-side.
 
         Also clears orphan nodes (left by a prior `linger=true` run, or by
         a borked pactl invocation) before loading.
@@ -286,7 +278,7 @@ class VirtualMic:
     def teardown(self) -> None:
         """Unload both modules. Idempotent - silent if nothing to do.
 
-        v0.6.5: also unloads any orphan `vcclient-mic` remap-source from
+        Also unloads any orphan `vcclient-mic` remap-source from
         pre-rename installs.
 
         Raises PipeWireError if any of those modules is still loaded
@@ -365,7 +357,7 @@ class VirtualMic:
 
 
 def relabel_source(description: str, *, passive: bool) -> None:
-    """v0.14.1 - reload the woys-mic remap-source with a different description.
+    """Reload the woys-mic remap-source with a different description.
 
     Used by chain.setup() / chain.teardown() to swap woys-mic between
     "daily driver" labelling (`woys-no-cleanup`, no passive flag) and
@@ -389,12 +381,9 @@ def relabel_source(description: str, *, passive: bool) -> None:
             "it; use hyphens instead"
         )
 
-    # capture the OLD module's full load args
-    # *before* unloading -- that arg string is the rollback recipe. The
-    # pre-fix version unloaded then reloaded with no rollback, so a reload
-    # failure left woys-mic destroyed while chain.setup() still returned 0
-    # (the v0.14.2 bug class: a daemon-path mutation reporting success
-    # while the mic was gone).
+    # Capture the OLD module's full load args *before* unloading: that arg string is the
+    # rollback recipe. Without a rollback, a failed reload would leave woys-mic destroyed
+    # while chain.setup() still returned 0.
     old_id: int | None = None
     old_args: str | None = None
     for mod_id, name, mod_args in _list_modules():

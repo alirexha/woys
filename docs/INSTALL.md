@@ -7,15 +7,15 @@ Every command is copy-paste-able; every step says **what** it does and **why**.
 
 | Thing               | What for                                       |
 |---------------------|------------------------------------------------|
-| CachyOS / Arch      | The fork is Linux-native; non-systemd distros work too if you know what you're doing |
-| PipeWire            | The audio routing layer (already on CachyOS) |
+| Linux               | Tested on CachyOS (Arch). The fork is Linux-native; non-systemd distros work too if you know what you're doing |
+| PipeWire            | The audio routing layer (the default on most current distros) |
 | NVIDIA GPU + driver | RVC inference runs on CUDA; tested on RTX 2070 |
 | uv                  | Python installer the script uses to fetch Python 3.11 and build the venv (`sudo pacman -S uv`) |
 | gcc, make, pkg-config + PipeWire headers | Builds `woys-pw-out`, the native PipeWire playback helper woys uses by default (`sudo pacman -S base-devel pkgconf`; the Arch `pipewire` package ships the headers; Debian/Ubuntu: `build-essential pkg-config libpipewire-0.3-dev`) |
 | ~5 GB free disk     | Models (~1 GB) + venv with torch+ORT (~3.5 GB) |
 | ~5 minutes          | Most of it is downloading torch and ORT      |
 
-Verify CachyOS is on PipeWire (it should be by default):
+Check that your system runs PipeWire:
 
 ```
 pactl info | head -1
@@ -76,13 +76,11 @@ What this does, in order:
    that folder. A config that names it keeps using it.
 
    Older versions of woys also downloaded `hubert_base.pt` (~180 MB) for the
-   fairseq embedder fallback. Since v0.8.0 the embedder is always ONNX
-   contentvec; `hubert_base.pt` is no longer needed and is no longer
-   downloaded.
+   fairseq embedder. It is no longer needed; you can delete it.
 8. Registers `woys-mic.service` as a systemd user unit, then enables and starts it.
 
 If `~/.local/bin` isn't on your `$PATH`, the installer prints how to add it.
-On fish (CachyOS default):
+On fish:
 
 ```
 fish_add_path ~/.local/bin
@@ -138,7 +136,7 @@ show one friendly-named source in their input device dropdown:
   driver; ~27 % cuts/min reduction at the cost of ~+40 ms latency, see
   `docs/23-rnnoise-chain.md`).
 
-Since v0.14.1 the raw engine output (node `woys-mic`) is relabelled
+The raw engine output (node `woys-mic`) is shown as
 `_internal-raw-bypass` while the chain is on, so it sorts with the other
 internal nodes. Pick it only if you want the raw path; its usual
 `woys-no-cleanup` label comes back after `woys chain teardown`.

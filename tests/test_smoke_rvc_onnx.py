@@ -1,8 +1,7 @@
-"""Phase 1 smoke test: full ONNX RVC pipeline on a 1s WAV.
+"""Smoke test: full ONNX RVC pipeline on a 1s WAV.
 
-Measures real wall-clock latency on GPU. The plan's <80ms target applies to
-end-to-end mic→output, but this test isolates the inference cost (no audio I/O,
-no SOLA crossfade) and acts as the floor.
+Measures real wall-clock latency on GPU. This test isolates the inference cost (no audio
+I/O, no SOLA crossfade) and acts as the floor.
 """
 
 from __future__ import annotations
@@ -22,12 +21,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 MODELS = Path.home() / ".local" / "share" / "woys" / "models"
 WAV = PROJECT_ROOT / "tests" / "fixtures" / "sine_voiced_1s.wav"
 
-LATENCY_FLOOR_MS = 80.0  # Phase 1 budget for inference-only.
+LATENCY_FLOOR_MS = 80.0  # Budget for inference only.
 
-# B24 / quality-020 / test-016: import the production f0-coarse function
-# instead of re-implementing it. Pre-v0.8.0 this test had its own copy
-# that drifted from the engine version (missed the early-exit added in
-# B56 / perf-003, for instance). Single source of truth.
+# Import the production f0-coarse function instead of re-implementing it.
 if str(PROJECT_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT / "src"))
 if str(PROJECT_ROOT / "src" / "server") not in sys.path:
@@ -74,10 +70,8 @@ def test_rvc_onnx_end_to_end_under_80ms() -> None:
     rmvpe = _make_session(MODELS / "rmvpe_wrapped.onnx")
     rvc = _make_session(MODELS / "vctk_p226_v2_40k.onnx")
 
-    # this was a `pytest.skip`, which silently
-    # passed the run when CUDA EP failed to bind -- the exact silent-fallback
-    # class the audit hard-fails. On a GPU box (this test is @pytest.mark.gpu)
-    # a CPU-only binding is a real regression: assert, don't skip.
+    # On a GPU box (this test is @pytest.mark.gpu) a CPU-only binding is a real regression:
+    # assert, don't skip.
     assert "CUDAExecutionProvider" in rvc.get_providers(), (
         f"CUDA EP did not bind for the RVC session (providers="
         f"{rvc.get_providers()}); realtime RVC is unusable on CPU. Check the "
@@ -131,5 +125,5 @@ def test_rvc_onnx_end_to_end_under_80ms() -> None:
     assert out.size > 0, "RVC produced empty output"
     assert np.isfinite(out).all(), "RVC output has NaN/Inf"
     assert arr.mean() < LATENCY_FLOOR_MS, (
-        f"e2e mean {arr.mean():.2f}ms exceeds Phase 1 floor of {LATENCY_FLOOR_MS}ms"
+        f"e2e mean {arr.mean():.2f}ms exceeds floor of {LATENCY_FLOOR_MS}ms"
     )

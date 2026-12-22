@@ -1,12 +1,11 @@
 """The engine's own safety stops must read as a dead engine.
 
-Three sites stop the engine from inside: the inference circuit breaker
-(50 consecutive dropped chunks), the playback-helper respawn cap, and a
-failed subprocess model swap. They used to set only `_stop_event`, so the
-worker exited while `stats.running` stayed True and `stats.crashed` stayed
-False: the TUI kept showing RUNNING, `woys engine --seconds 0` printed
-frozen stats forever, a finite `woys engine` run exited 0, and a swap
-queued afterwards was never resolved.
+Three sites stop the engine from inside: the inference circuit breaker (50 consecutive
+dropped chunks), the playback-helper respawn cap, and a failed subprocess model swap.
+Setting only `_stop_event` is not enough: with `stats.running` still True and
+`stats.crashed` False, the TUI would keep showing RUNNING, `woys engine --seconds 0` would
+print frozen stats forever, a finite `woys engine` run would exit 0, and a swap queued
+afterwards would never be resolved.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """

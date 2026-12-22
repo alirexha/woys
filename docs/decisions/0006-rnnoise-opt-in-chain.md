@@ -1,84 +1,29 @@
-# 0006 — RNNoise as an opt-in pipewire-pulse chain after `woys-mic`
+# 0006: RNNoise is an optional PipeWire chain
+
+Status: accepted
 
 ## Decision
 
-RNNoise denoising is shipped as an opt-in pipewire-pulse module chain
-(setup via `scripts/v013_0_rnnoise_chain.sh setup`) that sources from
-`woys-mic` and exposes a cleaned `woys-clean` source; it is not
-integrated into the engine and is not on by default.
+`woys chain enable` adds RNNoise after `woys-mic` and offers the result as
+`woys-clean`. It is not part of the engine and not on by default.
 
-## Status
+## Why
 
-`accepted`
+It lowers the audible cuts by 27 %, but adds ~40 ms of delay and needs the system
+package `noise-suppression-for-voice`. Not every user wants to pay that. See
+[23-rnnoise-chain.md](../23-rnnoise-chain.md) for the measurements.
 
-## Context
+## Alternatives
 
-After v0.12.4 closed the chunk-period rhythm at autocorrelation 0.000
-(`old notes` §42), the user asked whether NoiseTorch / RNNoise after
-woys would help with the residual chunk-boundary clicks the user had
-already accepted as acceptable. Hypothesis going in: probably not.
-Result: a 27 % cuts/min reduction (corrected from the original 13 %
-in `old notes` §43 once the v0.13.2 routing leak in §44 was fixed),
-at +40 ms latency, depending on the system package
-`noise-suppression-for-voice` (Arch extras). v0.13.3 polished naming
-so apps see `woys-clean` (clean default-pick) and
-`woys-no-cleanup` (raw fallback) with internals tagged `_internal-...`
-(`old notes` §45).
+- **RNNoise inside the engine:** no system package, but a bundled library and a build
+  step.
+- **On by default:** ~680 ms of delay for everyone, and a required package.
+- **The chain of NoiseTorch:** failed with "No such entity" on PipeWire 1.6.4.
 
-## Decision
+## Cost
 
-Ship as an opt-in chain, sourcing from `woys-mic`, exposing
-`woys-clean` as the user-facing cleaned endpoint.
+Users have to pick `woys-clean` in their apps after the setup.
 
-## Alternatives considered
+## What would change this
 
-- **Native in-process RNNoise after RVC** — vendor `librnnoise.so`
-  (BSD-2-clause), call it inside the engine. Avoids the LADSPA
-  dependency and external system package, keeps the audio path in
-  one process. But adds ~50 KB of vendored binary, requires a build
-  step, and couples the cleanup stage to engine release cadence.
-- **Always-on RNNoise (default)** — flips on by default, users get
-  the −27 % cut reduction free. Costs every user +40 ms latency on
-  top of v0.12.4's already-+100 ms (~680 ms total e2e), pushing
-  near the conversational comfort threshold (decision 0013), and
-  forces the system package as a hard dep.
-- **No RNNoise at all** — accept the v0.12.4 residual. The user's
-  v0.12.4 listening review was "the rhythm is GONE; this is what
-  woys should sound like" — i.e., good enough already.
-- **NoiseTorch's built-in chain (`-i`)** — failed with "No such
-  entity" on this stack; sink/master ordering incompatible with
-  PipeWire 1.6.4 + pipewire-pulse 15.0 (`old notes` §43).
-
-## Rationale
-
-Opt-in fits four facts. First, the cuts/min reduction is real but
-conditional: 27 % (post-§44 fix) is worth shipping but not so large
-that every user must pay the +40 ms cost. Second, the user's v0.12.4
-review already accepted the residual, so we are not denying anyone
-audible quality by gating. Third, the dep on
-`noise-suppression-for-voice` is non-woys system surface; making it
-hard would block users who haven't run `pacman -S` for it. Fourth,
-the LADSPA-via-pipewire-pulse architecture is the integration path
-that actually works on PipeWire 1.6.4 (`old notes` §44) — native
-in-process integration would be an extra build step solving a problem
-v0.13.2 already solved with PipeWire modules.
-
-## Trade-offs accepted
-
-Apps must re-select `woys-clean` instead of `woys-mic` after
-running setup — UX cost for the cleaner output. The chain depends on
-a non-woys system package; install instructions document this.
-+40 ms latency on top of v0.12.4 lands total e2e near the
-conversational threshold (decision 0013). The systemd-managed
-`woys-chain.service` (`pkg/woys-chain.service`) keeps the chain
-loaded across pipewire-pulse restarts, but adds a unit that must be
-maintained alongside the user-service `woys.service`.
-
-## Re-litigation triggers
-
-- A measurement on a future RVC successor (no NSF) shows residual
-  clicks below the detection floor — RNNoise stops paying for itself.
-- `noise-suppression-for-voice` upstream changes its plugin path or
-  ABI; we vendor `librnnoise.so` instead.
-- A user listening test at +40 ms latency vs current default returns
-  "always on is better" with statistical confidence — flip default.
+A voice model without these clicks, or a change in the plugin package.

@@ -1,6 +1,6 @@
 """Generate the synthetic 60-second sweep fixture WAV.
 
-Composition (matches v0.7.0 brief):
+Composition:
 
 | Time     | Block            | Stress target                                    |
 | -------- | ---------------- | ------------------------------------------------ |

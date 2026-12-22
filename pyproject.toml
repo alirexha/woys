@@ -1,21 +1,16 @@
 [project]
 name = "woys"
 # Single source of truth: src/woys/__init__.py::__version__. Read here by
-# hatchling at build time (see [tool.hatch.version] at the bottom of the
-# file). Pre-commit-027 this was a hand-duplicated literal that drifted
-# from every other version-bearing surface (README/PROGRESS/PKGBUILD/
-# `woys chain --help`) — F-merged-029. Bump the version by editing
-# `src/woys/__init__.py` then running `python scripts/release.py`.
+# hatchling at build time (see [tool.hatch.version] at the bottom of the file).
+# To bump the version, edit that file, then run `python scripts/release.py`.
 dynamic = ["version"]
 description = "Linux-native real-time voice changer. RVC-only on ONNX Runtime CUDA, PipeWire-native, terminal-controlled."
 authors = [{ name = "alirexha" }]
 license = "MIT"
 license-files = ["LICENSE", "NOTICE", "src/server/LICENSE", "src/server/NOTICE"]
 readme = "README.md"
-# v0.14.0 (area 14 / C230): bumped <3.12 -> <3.13. fairseq was the
-# constraint that pinned to 3.11; it was removed in v0.8.0. ONNX
-# Runtime 1.22 ships cp311/cp312/cp313 wheels, so 3.12 is supported.
-# Held below 3.13 because torch 2.5.x doesn't ship 3.13 wheels yet.
+# ONNX Runtime 1.22 ships cp311/cp312/cp313 wheels. Held below 3.13 because
+# torch 2.5.x doesn't ship 3.13 wheels yet.
 requires-python = ">=3.11,<3.13"
 keywords = ["voice-changer", "rvc", "onnx", "pipewire", "linux", "woys"]
 classifiers = [
@@ -24,39 +19,25 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Topic :: Multimedia :: Sound/Audio :: Speech",
 ]
-# Runtime deps are exactly what src/woys, src/audio, src/tui and the
-# vendored `woys convert` export path (src/server/) import. An import-graph
-# audit found 11 declared packages nothing imported (torchaudio, librosa,
-# resampy, torchcrepe, torchfcpe, einops, scipy, soundfile, dataclasses-json,
-# tqdm, psutil -- ~400 MB with numba/llvmlite) and dropped them; the web
-# stack the old `[convert]` extra carried was only reachable from vendored
-# files that no entry point imports, which are gone too. `dasbus` was
-# removed earlier -- D-Bus integration was replaced by Unix-domain sockets
-# (src/tui/control.py) in v0.5.x.
+# Runtime deps are exactly what src/woys, src/audio, src/tui and the vendored
+# `woys convert` export path (src/server/) import.
 dependencies = [
     # ML / inference
     "numpy>=1.26,<2.2",
-    # pin-bump (F-cx5-01): re-verify `_gated_torch_load`'s keyword-only
+    # Before raising the upper bound, re-check `_gated_torch_load`'s keyword-only
     # assumption (src/woys/convert.py) and `export2onnx.py:61`'s call signature
-    # against `torch.load`'s defaults before raising the upper bound. The
-    # `weights_only` default flipped to True in torch 2.6; the consent gate
-    # currently relies on that not having flipped silently.
+    # against `torch.load`'s defaults: `weights_only` flipped to True in torch 2.6,
+    # and the consent gate relies on the old default.
     "torch>=2.4,<2.6",
     "onnxruntime-gpu>=1.20,<1.23",
     "onnxsim>=0.4.36",
-    # The engine's stream resampler (`_StreamResampler`). It used to arrive
-    # only transitively through librosa; requirements.txt keeps the version
-    # the resampler was tuned on.
+    # The engine's stream resampler (`_StreamResampler`). requirements.txt keeps the
+    # version the resampler was tuned on.
     "soxr>=0.3",
-    # woys is INDEX-FREE.
-    # `faiss-cpu` was a runtime dep for RVC's optional speaker-
-    # similarity index file, but woys never implemented `index_rate`
-    # consumption -- the dep was paid every install for a feature
-    # that didn't exist. Drop it. `download_repo` now skips .index
-    # files; the engine path has no faiss imports.
+    # No `faiss-cpu`: woys does not use RVC's optional `.index` files.
     # Utilities
     "huggingface_hub>=0.25",
-    "onnx>=1.17",  # Phase C convert subcommand (.pth -> .onnx) + fp16 conversion
+    "onnx>=1.17",  # convert subcommand (.pth -> .onnx) + fp16 conversion
     "onnxconverter-common>=1.16",
     # TUI + config + IPC
     "textual>=0.85",
@@ -83,10 +64,6 @@ dev = [
 tray = ["pystray>=0.19", "pillow>=10"]
 
 [project.scripts]
-# v0.6.0 introduced the `woys` binary (renamed from `vcclient-cachy`). The
-# deprecated `vcclient-cachy` shim was kept through v0.6.x as a transition
-# tool and removed entirely in v0.8.0 — see install.sh for the leftover
-# shim cleanup logic.
 woys = "woys.cli:main"
 
 [build-system]
@@ -96,9 +73,6 @@ build-backend = "hatchling.build"
 
 [tool.hatch.version]
 # Hatch reads __version__ out of src/woys/__init__.py at build time.
-# The `# pin-bump: re-verify _gated_torch_load + export2onnx torch.load
-# signature` note on the torch pin (`torch>=2.4,<2.6` above) intentionally
-# stays at the pin site, not here.
 path = "src/woys/__init__.py"
 
 [tool.hatch.build.targets.wheel]
@@ -115,8 +89,7 @@ include = ["src/", "pkg/", "docs/", "tests/", "README.md", "LICENSE", "NOTICE", 
 [tool.ruff]
 target-version = "py311"
 line-length = 100
-# src/server/ is vendored upstream code (Phase 0 recon → Phase 1 trim). We don't
-# enforce ruff/mypy on it yet — incremental cleanup happens in later phases.
+# src/server/ is vendored upstream code, so ruff and mypy skip it.
 extend-exclude = ["upstream", ".venv", "src/server", "tests/fixtures"]
 
 [tool.ruff.lint]
@@ -133,7 +106,7 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 no_implicit_reexport = true
 disallow_any_unimported = false
-# src/server/ is vendored upstream code awaiting incremental cleanup.
+# src/server/ is vendored upstream code.
 exclude = ["upstream/", ".venv/", "build/", "src/server/"]
 
 [[tool.mypy.overrides]]

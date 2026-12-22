@@ -71,5 +71,5 @@ def test_pitch_keys_stop_at_the_config_range() -> None:
         app.action_pitch_up()
     assert int(app.pitch) == 24
     assert app._save_cfg()
-    # Pre-fix a saved +30 came back as 0 on the next launch.
+    # A saved +30 must not come back as 0 on the next launch.
     assert tc.load_config().f0_up_key == 24

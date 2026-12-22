@@ -1,47 +1,33 @@
-"""v0.14.1 - RNNoise post-engine chain with single-default visibility.
+"""RNNoise post-engine chain with single-default visibility.
 
 Loads four pipewire-pulse modules and re-labels woys-mic so apps that
 show device descriptions render exactly ONE non-internal option. State
 when chain is active:
 
-    woys-mic                       (description: _internal-raw-bypass)
-                                   ← raw v0.12.4 engine output. v0.13.3
-                                     and earlier showed `woys-no-cleanup`
-                                     here as a "second daily driver"; v0.14.1
-                                     marks it internal so users with the
-                                     chain see only one option in app
-                                     pickers. Apps that pin by exact name
-                                     (`woys-mic`) still resolve - only the
-                                     description changed. node.passive=true
-                                     is also set as a hint to PipeWire-
-                                     native consumers (libpulse ignores it).
-    woys-mic-rnnoise-bridge        (description: _internal-rnnoise-stage)
-                                   ← LADSPA filter; not a useful endpoint
-    woys-mic-clean                 (description: _internal-clean-sink)
-                                   ← null-sink that the LADSPA writes into;
-                                     its auto-monitor would also be visible
-                                     but is the wrong endpoint for apps
-                                     because it cannot be renamed away from
-                                     the auto-derived "Monitor of …" prefix
-    woys-clean               (description: woys-clean)
-                                   ← module-remap-source that exposes the
-                                     cleaned audio under a friendly name
-                                     with no "Monitor of" prefix
+      woys-mic                       (description: _internal-raw-bypass)
+          raw engine output. Marked internal so app pickers show only one option while the
+          chain is on. Apps that pin the exact name (`woys-mic`) still resolve, because only
+          the description changes. node.passive=true is also set as a hint to
+          PipeWire-native consumers (libpulse ignores it).
+      woys-mic-rnnoise-bridge        (description: _internal-rnnoise-stage)
+          LADSPA filter; not a useful endpoint
+      woys-mic-clean                 (description: _internal-clean-sink)
+          null-sink that the LADSPA writes into; its auto-monitor would also be visible but
+          is the wrong endpoint for apps because it cannot be renamed away from the
+          auto-derived "Monitor of ..." prefix
+      woys-clean                     (description: woys-clean)
+          module-remap-source that exposes the cleaned audio under a friendly name with no
+          "Monitor of" prefix
 
-When the chain is torn down, woys-mic's description is restored to
-`woys-no-cleanup` (the v0.13.3 daily-driver name) so users without the
-chain still see a sensible label.
+When the chain is torn down, woys-mic's description is restored to `woys-no-cleanup` so
+users without the chain still see a sensible label.
 
-Hard limit on hiding: pulseaudio compat (libpulse, used by pavucontrol /
-Telegram / Discord / KDE Volume Mixer) enumerates ALL sources
-regardless of node.passive / node.virtual / object.register=false. We
-verified empirically: the rnnoise-bridge monitor already has
-`object.register=false` and still shows up in `pactl list short
-sources`. There is no PipeWire property that hides a source from
-libpulse-based apps. v0.14.1 therefore relies on the `_internal-`
-description prefix as the only signal those apps render to a user, and
-documents the limitation honestly. Apps still see four `woys*` sources;
-they just see one with a non-`_internal-` description.
+Hard limit on hiding: pulseaudio compat (libpulse, used by pavucontrol / Telegram / Discord
+/ KDE Volume Mixer) enumerates ALL sources regardless of node.passive / node.virtual /
+object.register=false. The rnnoise-bridge monitor already has `object.register=false` and
+still shows up in `pactl list short sources`. The `_internal-` description prefix is
+therefore the only signal those apps render. Apps still see four `woys*` sources; they just
+see one with a non-`_internal-` description.
 
 Why the extra remap-source: pipewire-pulse's pactl cannot pass a
 description containing spaces (the value is split on whitespace before
@@ -50,15 +36,12 @@ description from the sink prefixed with "Monitor of ". Routing the
 cleaned audio through a `module-remap-source` lets us set a clean
 `device.description=woys-clean` directly on the user-facing node.
 
-v0.13.0 history (now mostly relevant only as background): an earlier
-version of this chain used `media.class=Audio/Source/Virtual` on the
-final null-sink, which wireplumber refused as a playback target, so
-the LADSPA filter-chain output became an orphan stream and was auto-
-routed to the default ALSA sink (= laptop speakers). v0.13.2 fixed the
-routing (Architecture B with `media.class=Audio/Sink` and the `.monitor`
-consumption pattern); v0.13.3 polishes the naming on top of that.
+The final null-sink must have `media.class=Audio/Sink` (and be consumed through its
+`.monitor`). wireplumber refuses `Audio/Source/Virtual` as a playback target: the LADSPA
+filter-chain output then becomes an orphan stream and is auto-routed to the default ALSA
+sink (= laptop speakers).
 
-v0.14.0 (area 1 / area 19 / C034 + C043): the parallel
+The parallel
 `scripts/v013_*_rnnoise_chain.sh` shell implementations were deleted.
 They duplicated this module's topology without `set -euo pipefail` or
 return-code checks on `pactl load-module`, so partial chain failures
@@ -84,14 +67,14 @@ SINK_FINAL = "woys-mic-clean"
 SINK_BRIDGE = "woys-mic-rnnoise-bridge"
 SOURCE_RAW = "woys-mic"
 
-# v0.13.3 - the user-facing remap-source. Apps see this in their input
+# The user-facing remap-source. Apps see this in their input
 # device dropdown as the friendly name `woys-clean`, with no
 # "Monitor of" prefix.
 SOURCE_USER_FACING = "woys-clean"
 
-# v0.13.3 device descriptions. Hyphens substitute for spaces (pactl on
-# pipewire-pulse breaks values containing whitespace). The two leading
-# underscores in the internals push them down in alphabetical sorts.
+# Device descriptions. Hyphens substitute for spaces (pactl on pipewire-pulse breaks values
+# containing whitespace). The leading underscore in the internals pushes them down in
+# alphabetical sorts.
 DESC_USER_FACING = "woys-clean"
 DESC_BRIDGE = "_internal-rnnoise-stage"
 DESC_FINAL_SINK = "_internal-clean-sink"
@@ -113,7 +96,7 @@ def _systemd_unit_path() -> Path:
 
 
 def _c_locale_env() -> dict[str, str]:
-    """env for parsing subprocesses. pactl / pw-link /
+    """Env for parsing subprocesses. pactl / pw-link /
     systemctl output is localised; our parsers key off literal English
     tokens (`Description: `, `Source #`, ...), so on a non-English `$LANG`
     every parse silently misses and `woys chain status` shows zero devices
@@ -125,17 +108,12 @@ def _pactl(*args: str) -> subprocess.CompletedProcess[str]:
     """Run `pactl <args>` with the same hardening
     `audio.pipewire._run_pactl` provides.
 
-    pre-fix chain.py and
-    audio/pipewire.py had two divergent pactl shell-out wrappers.
-    chain.py's pre-fix version used bare `"pactl"` (no `shutil.
-    which` + missing-tool guard); audio/pipewire.py's had both.
-    Inline the same behavior here -- a `subprocess.run` call from
-    chain's module scope is what the chain tests already patch
-    (`patch(chain.subprocess.run, ...)`), so delegating to
-    `_run_pactl` would silently bypass those patches.
+    Same behavior as `_run_pactl` in audio/pipewire.py (`shutil.which` + missing-tool
+    guard). It is not a call to that function, because the chain tests patch
+    `subprocess.run` in this module.
     """
     if shutil.which("pactl") is None:
-        # F-merged-009: typed not-found, matching pipewire.py's
+        # Typed not-found, matching pipewire.py's
         # missing-tool error shape (but routed through the same
         # `CompletedProcess` surface chain callers already handle).
         # Returncode 127 is the conventional "command not found".
@@ -177,16 +155,10 @@ def _default_sink() -> str:
 def _list_modules() -> list[tuple[str, str, str]]:
     """Return [(id, type, args)] for currently loaded pipewire-pulse modules.
 
-    P2a: match
-    `pipewire.py:_list_modules` by validating that the first column
-    is a non-negative integer. Pre-fix any garbage in column 0
-    propagated as a module ID to `_unload_chain_modules`'s
-    `pactl unload-module <id>` call -- a daemon-corrupted output
-    or a future pactl format change could feed an attacker-named
-    token back as a command arg. `int()` validation rejects non-
-    numeric tokens cleanly. The return type stays `str` because
-    downstream callers use the value as a CLI argument verbatim;
-    the validation is the load-bearing part.
+    Validate that the first column is a non-negative integer, like
+    `pipewire.py:_list_modules`. The value ends up in `pactl unload-module <id>`, so garbage
+    from a broken daemon or a changed pactl format must not pass through. The return type
+    stays `str` because callers use the value as a CLI argument verbatim.
     """
     res = _pactl("list", "short", "modules")
     if res.returncode != 0:
@@ -201,7 +173,7 @@ def _list_modules() -> list[tuple[str, str, str]]:
         if len(parts) < 2:
             continue
         try:
-            int(parts[0])  # F-cx4-001: validation; result discarded.
+            int(parts[0])  # validation; result discarded.
         except ValueError:
             continue
         mod_id = parts[0].strip()
@@ -285,7 +257,7 @@ def _is_user_facing_description(description: str) -> bool:
 
 
 def _user_facing_sources(pactl_list_sources_output: str) -> list[tuple[str, str]]:
-    """v0.14.1 - parse `pactl list sources` (long form) and return
+    """Parse `pactl list sources` (long form) and return
     [(name, description), ...] for sources whose description is
     user-facing per `_is_user_facing_description`.
 
@@ -318,10 +290,9 @@ def _user_facing_sources(pactl_list_sources_output: str) -> list[tuple[str, str]
 def _alsa_leak_links() -> list[str]:
     """Return any pw-link rows that bridge the chain to a hardware ALSA sink.
 
-    Used by `status` to flag a regression of the v0.13.0 leak in case
-    something else on the system later breaks our routing assumption.
-    Raises ChainError when pw-link is missing or fails: an empty list
-    must mean "no leaks", not "could not look".
+    Used by `status` to notice if something else on the system breaks our routing. Raises
+    ChainError when pw-link is missing or fails: an empty list must mean "no leaks", not
+    "could not look".
     """
     pwlink = shutil.which("pw-link")
     if not pwlink:
@@ -381,7 +352,7 @@ def setup() -> int:
     #    not pick this in your dropdown" - apps should pick the
     #    user-facing remap-source loaded as step 4.
     #
-    #    v0.14.1 - sink_properties also carries node.passive=true and
+    #    Sink_properties also carries node.passive=true and
     #    session.suspend-timeout-seconds=0. Pulseaudio compat ignores
     #    these (we tested), but PipeWire-native consumers respect
     #    node.passive as a "this is plumbing, not a user endpoint"
@@ -438,13 +409,11 @@ def setup() -> int:
         print(f"[woys chain] failed to load loopback: {r3.stderr.strip()}", file=sys.stderr)
         return 2
 
-    # 4. v0.13.3 - user-facing remap-source. Without this, apps would
-    #    have to pick `woys-mic-clean.monitor` whose description is
-    #    auto-derived as "Monitor of <sink description>" - pipewire-
-    #    pulse offers no API to override that. A remap-source gives us
-    #    a brand-new node we name `woys-clean` with matching
-    #    `device.description`, so apps see one obvious daily-driver
-    #    option in their dropdown.
+    # 4. User-facing remap-source. Without this, apps would have to pick
+    #    `woys-mic-clean.monitor` whose description is auto-derived as "Monitor of <sink
+    #    description>"; pipewire-pulse offers no API to override that. A remap-source gives
+    #    us a brand-new node we name `woys-clean` with matching `device.description`, so
+    #    apps see one obvious option in their dropdown.
     r4 = _pactl(
         "load-module",
         "module-remap-source",
@@ -462,23 +431,15 @@ def setup() -> int:
         )
         return 2
 
-    # 5. v0.14.1 - relabel woys-mic as `_internal-raw-bypass` so apps
-    #    that show descriptions render `woys-clean` as the only
-    #    non-internal option. The source NAME stays `woys-mic` for
-    #    back-compat with apps that pin by exact name. node.passive=
-    #    true is also set on the relabel.
+    # 5. Relabel woys-mic as `_internal-raw-bypass` so apps that show descriptions render
+    #    `woys-clean` as the only non-internal option. The source NAME stays `woys-mic` for
+    #    apps that pin by exact name. node.passive=true is also set on the relabel.
     #
-    #    Done last so that if it fails, the rest of the chain (which
-    #    actually carries audio) is already running. We log a warning
-    #    and return success, because the chain is functionally fine
-    #    even if the cosmetic relabel didn't take.
-    # the pre-fix code caught a relabel failure,
-    # printed a stderr "warning", and `return 0` -- so `woys-chain.service`
-    # reported `active` even when (pre-F-merged-006) the relabel had
-    # destroyed woys-mic. `relabel_source` is now atomic (it rolls back, so
-    # woys-mic survives), but a relabel failure is still a daemon-path step
-    # that did not complete: fail loudly with exit 2 so the unit shows
-    # `failed` rather than reporting success on a partially-applied chain.
+    #    Done last so that if it fails, the rest of the chain (which actually carries audio)
+    #    is already running. `relabel_source` is atomic (it rolls back, so woys-mic
+    #    survives), but a failure still means a step did not complete: exit 2, so
+    #    `woys-chain.service` shows `failed` instead of success on a partially-applied
+    #    chain.
     try:
         from audio.pipewire import SOURCE_DESC_CHAIN_ACTIVE, relabel_source
     except ImportError as exc:
@@ -520,7 +481,7 @@ def teardown() -> int:
         # woys-mic next to a live chain.
         return 2
 
-    # v0.14.1 - restore woys-mic's daily-driver description so users
+    # Restore woys-mic's daily-driver description so users
     # without the chain (or after teardown) see a sensible label.
     # a failed restore is reported via a non-zero
     # exit, not swallowed as a "warning" + return 0.
@@ -556,17 +517,15 @@ def teardown() -> int:
 
 
 def _health_check() -> int:
-    """the assertions wired into woys-mic.service and
-    woys-chain.service as `ExecStartPost`. Exits non-zero if the woys audio
-    plumbing is in the broken state the v0.14.2 incident produced -- the
-    only thing that would otherwise catch it is a human noticing dead audio,
-    because the `Type=oneshot` units report `active (exited)` regardless.
+    """The assertions wired into woys-mic.service and woys-chain.service as `ExecStartPost`.
+    Exits non-zero if the woys audio plumbing is broken. Without it only a human noticing
+    dead audio would catch that, because the `Type=oneshot` units report `active (exited)`
+    regardless.
 
     Asserts:
       (a) the base woys-mic source is present;
-      (b) the system default sink is NOT a woys null-sink -- the v0.14.2
-          hijack routed all desktop audio into woys plumbing; a leak-only
-          check would miss it (CX2's mandatory scope pin);
+      (b) the system default sink is NOT a woys null-sink, which would route all desktop
+      audio into woys plumbing;
       (c) no pw-link rows bridge the chain to ALSA hardware.
     """
     ok = True
@@ -577,9 +536,8 @@ def _health_check() -> int:
         print(f"[woys chain] check: {SOURCE_RAW} source MISSING  FAIL", file=sys.stderr)
         ok = False
 
-    # (b) the load-bearing assertion. v0.14.2 left the system default sink
-    # pointed at a woys null-sink, silently sending all desktop audio into
-    # woys plumbing instead of the speakers.
+    # (b) A default sink that points at a woys null-sink silently sends all desktop audio
+    # into woys plumbing instead of the speakers.
     woys_sinks = {SINK_FINAL}
     try:
         from audio.pipewire import SINK_NAME as _PW_SINK
@@ -635,10 +593,9 @@ def _health_check() -> int:
 
 
 def status(check: bool = False) -> int:
-    # `--check` runs only the health assertions and
-    # exits non-zero on failure, so the systemd units' ExecStartPost can
-    # turn a broken-audio chain into a `failed` unit instead of a green
-    # `active (exited)` that hides the v0.14.2 regression class.
+    # `--check` runs only the health assertions and exits non-zero on failure, so the
+    # systemd units' ExecStartPost can turn a broken-audio chain into a `failed` unit
+    # instead of a green `active (exited)`.
     if check:
         return _health_check()
     print("[woys chain] modules:")
@@ -676,11 +633,10 @@ def status(check: bool = False) -> int:
             print(f"  {line}")
             woys_sources.append(line)
 
-    # v0.14.1 - "user sees" section: which of those sources have a
-    # non-`_internal-` description, i.e. which ones an app showing
-    # device descriptions will render as a sensible daily-driver pick.
-    # Read descriptions via `pactl list sources` (long form) since
-    # `list short` only has the name.
+    # "User sees" section: which of those sources have a non-`_internal-` description, i.e.
+    # which ones an app showing device descriptions will render as a sensible pick. Read
+    # descriptions via `pactl list sources` (long form) since `list short` only has the
+    # name.
     print("\n[woys chain] user-facing input devices apps will display")
     print("             (sources whose description does NOT contain `_internal-`):")
     long_out = _pactl("list", "sources").stdout
@@ -707,7 +663,7 @@ def status(check: bool = False) -> int:
         for leak in leaks:
             print(f"  {leak}")
         print(
-            "  This is the v0.13.0 regression. Run 'woys chain teardown' then"
+            "  This sends audio to the speakers. Run 'woys chain teardown' then"
             " 'woys chain setup' to reset; if it persists, file a bug."
         )
 
@@ -737,23 +693,15 @@ def enable() -> int:
         )
         return 2
 
-    # resolve + validate the
-    # `woys` binary path before string-interpolating it into a
-    # systemd unit. Pre-fix:
-    #   woys_bin = shutil.which("woys") or sys.argv[0]
-    # had two correctness + security gaps:
-    #   1. A path containing a space (rare but possible -- a venv
-    #      under `~/My Apps/woys/`) blew the systemd ExecStart line
-    #      into a "command + extra arg" parse, breaking the unit on
+    # Resolve + validate the `woys` binary path before putting it into a systemd unit:
+    #   1. A path containing a space (e.g. a venv under `~/My Apps/woys/`) would make
+    #      systemd parse the ExecStart line as "command + extra arg" and break the unit on
     #      every login.
-    #   2. `sys.argv[0]` fallback is caller-controlled (defense-in-
-    #      depth: an attacker with code-exec could prime sys.argv[0]
-    #      to point at a malicious binary that would later be
-    #      executed by systemd on user login).
-    # Fix: resolve to an absolute path, assert it's executable, and
-    # refuse systemd-special characters (whitespace, percent,
-    # newline) -- hard-fail with a clear message rather than write
-    # a broken unit.
+    #   2. `sys.argv[0]` is caller-controlled, so it must not end up in something systemd
+    #      executes on login.
+    # So: absolute path, must be executable, no systemd-special characters (whitespace,
+    # percent, newline). Otherwise hard-fail with a clear message rather than write a broken
+    # unit.
     woys_bin_raw = shutil.which("woys")
     if woys_bin_raw is None:
         woys_bin_raw = sys.argv[0]
@@ -761,7 +709,7 @@ def enable() -> int:
     if not woys_bin_path.is_file():
         print(
             f"[chain] enable refused: woys binary not found at {woys_bin_path} "
-            f"(resolved from {woys_bin_raw!r}). F-05-13: refusing to write a "
+            f"(resolved from {woys_bin_raw!r}). Refusing to write a "
             f"systemd unit with a broken ExecStart.",
             file=sys.stderr,
         )
@@ -769,7 +717,7 @@ def enable() -> int:
     if not os.access(woys_bin_path, os.X_OK):
         print(
             f"[chain] enable refused: woys binary at {woys_bin_path} is not "
-            f"executable. F-05-13: refusing to write a broken systemd unit.",
+            f"executable. Refusing to write a broken systemd unit.",
             file=sys.stderr,
         )
         return 2
@@ -778,7 +726,7 @@ def enable() -> int:
         print(
             f"[chain] enable refused: woys binary path {woys_bin_path!r} "
             f"contains systemd-special characters ({bad_chars!r}). "
-            f"F-05-13: refusing to write a unit that systemd would parse "
+            f"Refusing to write a unit that systemd would parse "
             f"as `cmd + extra-args`. Reinstall woys at a path without "
             f"whitespace / `%`.",
             file=sys.stderr,
@@ -803,7 +751,7 @@ RemainAfterExit=yes
 ExecStart={woys_bin} chain setup
 # assert the chain is actually healthy after setup.
 # A failed ExecStartPost makes the unit `failed` instead of a green
-# `active (exited)` that hides a broken chain (the v0.14.2 class). Note:
+# `active (exited)` that hides a broken chain. Note:
 # a failed check leaves the ExecStart modules loaded -- run
 # `woys chain disable` to clear them.
 ExecStartPost={woys_bin} chain status --check

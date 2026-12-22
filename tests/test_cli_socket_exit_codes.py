@@ -2,11 +2,8 @@
 pitch / slow) must return non-zero on `ERR ...` replies, route them to
 stderr, and document the convention.
 
-Pre-fix all four commands `print(send_command(...))` then `return 0` —
-so `woys toggle && notify-send "on"` would notify even when the toggle
-silently failed because the TUI wasn't running. The Unix socket exists
-explicitly for WM-shortcut scripting; an exit code that lies about
-success is a silent-failure on the tool's primary scripting contract.
+The control socket exists for WM-shortcut scripting, so the exit code must be right: `woys
+toggle && notify-send "on"` must not notify when the TUI isn't running.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -71,7 +68,7 @@ def test_socket_command_returns_one_on_err(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The bug-class test. An ERR reply must produce exit 1, route the
+    """An ERR reply must produce exit 1, route the
     message to stderr, and *not* print it on stdout (otherwise piping
     `woys status | grep running` would silently match on the error string)."""
     from woys import cli

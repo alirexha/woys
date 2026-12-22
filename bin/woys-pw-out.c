@@ -1,21 +1,17 @@
 /* woys-pw-out — native PipeWire output helper for woys
  *
- * v0.9.0 — replaces the pw-cat / pacat subprocess on the engine's
- * playback path. Reads raw float32le interleaved samples on stdin,
- * registers as a PipeWire output stream, decouples the bursty stdin
- * write pattern from PipeWire's per-quantum RT callback via a
- * lock-free SPSC ring buffer.
+ * Reads raw float32le interleaved samples on stdin, registers as a
+ * PipeWire output stream, and decouples the bursty stdin write pattern
+ * from PipeWire's per-quantum RT callback via a lock-free SPSC ring
+ * buffer.
  *
- * Why this exists: area 08 of the v0.7.x review
- * found voice-correlated, sample-exact
- * zero gaps quantized to ~21.33 / 42.67 ms in the cut signature on
- * Telegram VOIP — exactly one PipeWire quantum at 1024/48000. pw-cat
- * reads stdin synchronously inside its RT process callback chain
- * (verified against upstream `pw-cat.c`). When the engine's chunk
- * write timing falls out of phase with the quantum boundary, that
- * synchronous read hits stdin-empty and the buffer goes out
- * zero-padded for that quantum. This helper closes that race by
- * keeping the RT thread strictly memcpy-from-ring with no I/O.
+ * Why this exists: pw-cat reads stdin synchronously inside its RT
+ * process callback chain. When the engine's chunk write falls out of
+ * phase with the quantum boundary, that read finds stdin empty and the
+ * buffer goes out zero-padded for that quantum. The result is
+ * sample-exact zero gaps of ~21.33 / 42.67 ms (one or two PipeWire
+ * quanta at 1024/48000). This helper avoids that by keeping the RT
+ * thread strictly memcpy-from-ring with no I/O.
  *
  * Wire protocol with woys engine
  * ------------------------------
@@ -269,8 +265,8 @@ static void on_param_changed(void *userdata, uint32_t id,
     (void)id;
     (void)param;
     /* Could read negotiated quantum / rate here via spa_format_parse,
-     * but the audit doesn't require it for correctness — woys's engine
-     * has the quantum from `pw-metadata` already. Future enhancement. */
+     * but it isn't needed: woys's engine has the quantum from
+     * `pw-metadata` already. */
 }
 
 static const struct pw_stream_events stream_events = {
@@ -307,8 +303,7 @@ static int stdin_reader_loop(struct app_state *s) {
              * pipe-fed input where a 7200-frame chunk straddles a 4 KiB
              * page boundary. We drop the partial bytes; engine should
              * never write a partial frame because it always passes whole
-             * float32 interleaved chunks. Bumps as a counter would be
-             * useful but not for v0.9.0-rc1. */
+             * float32 interleaved chunks. */
             n -= n % (ssize_t)bytes_per_frame;
             if (n == 0) continue;
         }
@@ -336,16 +331,13 @@ static int stdin_reader_loop(struct app_state *s) {
  * Stderr telemetry tick (dedicated timer thread)
  *
  * Reports `underruns=N` periodically so woys's stderr reader can
- * surface a real xrun count — closing audit area 09 rank 1
- * ("pw-cat is silent on underruns").
+ * surface a real xrun count.
  *
- * v0.9.0-rc3: was SIGALRM-driven and didn't work. SIGALRM gets
- * delivered to whichever thread Linux picks (often PipeWire's data
- * thread, not main) — the main thread's blocking read() never
- * receives EINTR, so the periodic emit never fires. Fixed by using a
- * dedicated tick thread that wakes every UNDERRUN_REPORT_SECS and
- * prints. NOT real-time critical (SCHED_OTHER, no GIL involvement
- * since this is C).
+ * A dedicated thread, not SIGALRM: the signal gets delivered to
+ * whichever thread Linux picks (often PipeWire's data thread, not
+ * main), so the main thread's blocking read() would never receive
+ * EINTR. The thread wakes every UNDERRUN_REPORT_SECS and prints. NOT
+ * real-time critical (SCHED_OTHER).
  * -------------------------------------------------------------------- */
 
 static void *underrun_tick_thread(void *userdata) {
@@ -359,9 +351,7 @@ static void *underrun_tick_thread(void *userdata) {
     while (!atomic_load_explicit(&s->should_exit, memory_order_acquire)) {
         /* Use clock_nanosleep with CLOCK_MONOTONIC and EINTR-resume so
          * the periodic emit fires reliably regardless of which thread
-         * any signal lands on (the v0.9.0-rc2 SIGALRM-based attempt
-         * landed on PipeWire's data thread, never reached the main
-         * thread, never fired). */
+         * any signal lands on. */
         struct timespec req = { UNDERRUN_REPORT_SECS, 0 };
         struct timespec rem;
         while (clock_nanosleep(CLOCK_MONOTONIC, 0, &req, &rem) == EINTR) {
@@ -432,8 +422,7 @@ static int parse_args(int argc, char **argv, struct app_state *s) {
         }
     }
 
-    /* Sanity-check inputs; helper hard-fails with clear stderr per the
-     * brief's "no silent fallback" rule. */
+    /* Sanity-check inputs; helper hard-fails with a clear stderr message. */
     if (s->rate < 8000 || s->rate > 192000) {
         fprintf(stderr, "error: rate %u out of supported range\n", s->rate);
         return -1;
@@ -600,9 +589,7 @@ int main(int argc, char **argv) {
             g_state.quantum, g_state.rate, g_state.channels, g_state.target);
     fflush(stderr);
 
-    /* Spawn the underrun-tick thread (replaces the SIGALRM mechanism that
-     * never reliably hit the main thread; see comment on
-     * underrun_tick_thread). */
+    /* Spawn the underrun-tick thread (see underrun_tick_thread). */
     pthread_t tick_thread;
     int tick_rc = pthread_create(&tick_thread, NULL, underrun_tick_thread, &g_state);
     if (tick_rc != 0) {

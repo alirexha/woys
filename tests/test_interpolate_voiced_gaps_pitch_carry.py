@@ -1,14 +1,10 @@
 """cross-chunk pitch carry for
 `interpolate_voiced_gaps_np`.
 
-Pre-fix the bridge required a voiced anchor on BOTH sides of an
-unvoiced run within the SAME pitchf vector. A voiced→unvoiced→voiced
-transition that straddled a chunk boundary was therefore split:
-chunk N saw `..voiced, unvoiced[, unvoiced...]` (no trailing anchor;
-`j == n` → not bridged); chunk N+1 saw `[..unvoiced,] unvoiced,
-voiced..` (no leading anchor; `last_valid == -1` → not bridged).
-docs/12-vad-misfire-investigation.md attributed 6 of 14 residual
-dropouts on a real voice to this signature.
+A voiced→unvoiced→voiced transition can straddle a chunk boundary: chunk N sees `..voiced,
+unvoiced[, unvoiced...]` (no trailing anchor; `j == n` → not bridged) and chunk N+1 sees
+`[..unvoiced,] unvoiced, voiced..` (no leading anchor; `last_valid == -1` → not bridged).
+Without the carry, the dropout stays audible.
 
 The fix carries the last-voiced f0 and its age in frames across calls.
 The next call uses the carry as a synthetic anchor when the in-window
@@ -30,8 +26,7 @@ if str(REPO / "src") not in sys.path:
 
 
 def test_default_kwargs_reproduce_pre_fix_behaviour() -> None:
-    """No prior pitch carry → identical output to the pre-F-31-12
-    no-kwargs call. Backwards-compat guard."""
+    """No prior pitch carry → identical output to a call without the kwargs."""
     from audio.engine import interpolate_voiced_gaps_np
 
     rng = np.random.default_rng(0xC0DE)
@@ -49,7 +44,7 @@ def test_leading_unvoiced_bridged_with_prior_anchor() -> None:
     """A pitchf starting with a short unvoiced run AND a voiced frame
     in range gets the leading run bridged using the prior anchor.
 
-    F-31-03: bridge is log-linear; expected values reflect
+    Bridge is log-linear; expected values reflect
     that domain change.
     """
     from audio.engine import interpolate_voiced_gaps_np
@@ -101,7 +96,7 @@ def test_leading_bridge_only_fires_when_no_in_window_anchor() -> None:
     pitchf[1:4] = 0.0  # 3-frame gap
     out = interpolate_voiced_gaps_np(pitchf, prior_voiced_f0=999.0, prior_voiced_age_frames=0)
     # The 999.0 prior must NOT show up; the bridge interpolates 100 → 220
-    # log-linearly (F-31-03). Span = 4 frames; the in-window anchor at
+    # log-linearly. Span = 4 frames; the in-window anchor at
     # idx 0 (=100) is used, NOT the 999.0 prior.
     log_lo = np.log(100.0)
     log_hi = np.log(220.0)

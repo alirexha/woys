@@ -10,18 +10,18 @@ Protocol
 One newline-terminated command per connection. Server replies with a single
 short status line and closes. Commands:
 
-  TOGGLE        - start engine if stopped, stop if running
-  PITCH +N      - pitch shift +N semitones (relative)
-  PITCH -N      - pitch shift -N semitones (relative)
-  PITCH 0       - reset to 0
-  MODEL <m>     - hot-swap the active RVC model; <m> is a library name or a
-                  path to a .onnx (returns job id; v0.5.0 async)
-  PROFILE <n>   - apply a saved profile by name (returns job id; v0.5.0 async)
-  JOB <id>      - poll a previously-issued async job: pending/running/done/error
-  STATUS        - print one-line status (instant, never blocks)
-  QUIT          - instruct the TUI to exit
+    TOGGLE        - start engine if stopped, stop if running
+    PITCH +N      - pitch shift +N semitones (relative)
+    PITCH -N      - pitch shift -N semitones (relative)
+    PITCH 0       - reset to 0
+    MODEL <m>     - hot-swap the active RVC model; <m> is a library name or a path to a
+    .onnx (async: returns job id)
+    PROFILE <n>   - apply a saved profile by name (async: returns job id)
+    JOB <id>      - poll a previously-issued async job: pending/running/done/error
+    STATUS        - print one-line status (instant, never blocks)
+    QUIT          - instruct the TUI to exit
 
-Async semantics (v0.5.0)
+Async semantics
 ------------------------
 Slow commands (MODEL, PROFILE) return immediately with `OK job=<id>` and
 spawn the work on a background thread. Clients poll `JOB <id>` until the
@@ -65,12 +65,10 @@ def _runtime_dir() -> Path:
         creation; if pre-existing, lstat-refused unless real-dir +
         own-UID + no group/other perms.
 
-    Pre-fix this function did `mkdir(parents=True, exist_ok=True)`
-    with no mode -- inherited the process umask (typically 0022,
-    world-traversable 0755). A co-resident attacker could pre-create
-    or symlink `/tmp/woys-{uid}` and position themselves around the
-    control channel. The pre-fix code comment falsely claimed "the
-    symlink TOCTOU surface closes" -- true only on the XDG branch.
+    The directory needs an explicit mode: a plain `mkdir(parents=True, exist_ok=True)`
+    inherits the process umask (typically 0022, world-traversable 0755), and another local
+    user could pre-create or symlink `/tmp/woys-{uid}` and position themselves around the
+    control channel.
     """
     from woys.xdg import safe_runtime_dir
 
@@ -91,29 +89,19 @@ def runtime_path(name: str) -> Path:
 HandlerFn = Callable[[str], str]
 
 
-# framing limits. The docstring above promises
-# "one newline-terminated command / single short reply", but the pre-fix
-# code did a single fixed-size `recv` (256 server / 512 client) and
-# silently truncated anything longer. The STATUS reply was already
-# ~250 B and growing -- truncation was a *when*, not *if*. The caps
-# below are intentionally generous (64 KiB) so the framing fix doesn't
-# create a new bottleneck; the real protection is the read-until-`\n`
+# Framing limits. A single fixed-size `recv` would silently truncate longer messages. The
+# caps below are intentionally generous (64 KiB); the real protection is the read-until-`\n`
 # logic in `_recv_line` / `_recv_reply` below.
 MAX_COMMAND_BYTES = 64 * 1024
 MAX_REPLY_BYTES = 64 * 1024
 
-# part 2: protocol version. Bumps on
-# incompatible wire changes (semantic shifts of OK / ERR / JOB, new
-# required fields, framing renegotiation). The STATUS reply stamps
-# `proto=<N>` so a client can read the server's version and degrade
-# gracefully. Pre-fix the docstring reasoned about "older clients" but
-# no version field existed (contract violation).
+# Protocol version. Bumps on incompatible wire changes (semantic shifts of OK / ERR / JOB,
+# new required fields, framing renegotiation). The STATUS reply stamps `proto=<N>` so a
+# client can read the server's version and degrade gracefully.
 #
 # Wire history:
-#   v1 - 2026-05-15 - newline framing + JOB protocol +
-#                     ERR-on-failure invariant + STATUS stamps
-#                     `proto=1`. The first version with an explicit
-#                     wire-version contract.
+#   v1 - newline framing + JOB protocol + ERR-on-failure invariant + STATUS stamps
+#   `proto=1`.
 #
 # When bumping, also update tests/test_control_protocol_version.py
 # so the contract has a paper trail.
@@ -273,20 +261,17 @@ class JobRegistry:
 
 
 class ControlServer:
-    """Threaded Unix-domain socket listener.
+    """Threaded Unix-domain socket server.
 
     `handler(command)` returns a reply string. Server takes care of read/write
     framing. Server quits when `stop()` is called.
     """
 
-    # the listener loop was
-    # serial pre-fix -- every accept() was handled inline before the
-    # next accept ran. A slow handler (heavy MODEL swap, blocked on a
-    # contended engine lock, slow disk reload) stalled every
-    # subsequent `woys toggle` / `woys pitch` etc. command at the
-    # socket layer. We now hand each accepted connection to a small
-    # ThreadPoolExecutor so handlers can run concurrently. Bounded
-    # (max_workers=4) so a runaway sender can't fork-bomb the TUI.
+    # Each accepted connection goes to a small ThreadPoolExecutor so handlers can run
+    # concurrently. Handled inline, one slow handler (heavy MODEL swap, blocked on a
+    # contended engine lock, slow disk reload) would stall every later `woys toggle` / `woys
+    # pitch` at the socket layer. Bounded (max_workers=4) so a runaway sender can't
+    # fork-bomb the TUI.
     _WORKER_POOL_SIZE = 4
 
     def __init__(self, handler: HandlerFn, path: Path | None = None) -> None:
@@ -302,17 +287,11 @@ class ControlServer:
         with contextlib.suppress(OSError):
             self.path.unlink(missing_ok=True)
 
-        # v0.14.0 (area 6 / area 12 / C211): set restrictive umask
-        # AROUND the bind so the socket file is created with mode 0600
-        # atomically. Pre-v0.14.0 the bind created the file with the
-        # process's default umask (typically 0644 or 0664), then
-        # `os.chmod(..., 0o600)` ran AFTER -- a race window between
-        # bind and chmod where a co-resident attacker on the same UID's
-        # XDG_RUNTIME_DIR could connect to the socket before the
-        # restrictive mode landed. Setting umask 0077 makes the bind
-        # create the file as 0600 directly; the explicit chmod stays
-        # as a belt-and-braces guarantee on filesystems that don't
-        # honor umask on AF_UNIX sockets.
+        # Set restrictive umask AROUND the bind so the socket file is created with mode 0600
+        # atomically. With the default umask and a chmod afterwards there would be a race
+        # window in which another local user could connect. The explicit chmod stays as a
+        # belt-and-braces guarantee on filesystems that don't honor umask on AF_UNIX
+        # sockets.
         prior_umask = os.umask(0o077)
         try:
             self._sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -323,7 +302,7 @@ class ControlServer:
         self._sock.settimeout(0.5)
         os.chmod(self.path, 0o600)
 
-        # v0.6.6 - guarantee the socket file gets unlinked even if stop()
+        # Guarantee the socket file gets unlinked even if stop()
         # never runs (e.g. `kill <tui-pid>`). Without this, the next
         # `woys status` / `woys toggle` finds a stale path that exists()
         # but refuses connect - the test_send_command_when_no_server case.
@@ -332,7 +311,7 @@ class ControlServer:
             signal.signal(signal.SIGTERM, _exit_on_signal)
 
         self._stop.clear()
-        # F-merged-025: per-connection workers run in this pool so a
+        # Per-connection workers run in this pool so a
         # slow handler doesn't block the accept loop.
         self._pool = ThreadPoolExecutor(
             max_workers=self._WORKER_POOL_SIZE,
@@ -355,7 +334,7 @@ class ControlServer:
                 self._sock.close()
             finally:
                 self._sock = None
-        # F-merged-025: drain any in-flight workers before unlinking
+        # Drain any in-flight workers before unlinking
         # the socket file. wait=True bounds at the handler timeouts
         # (conn.settimeout(0.5) + a single handler() call), so a few
         # hundred ms in the worst case.
@@ -379,9 +358,9 @@ class ControlServer:
                 if self._stop.is_set():
                     break  # stop() closed the socket under us
                 if e.errno in _TRANSIENT_ACCEPT_ERRNOS:
-                    # Out of fds or a client gave up mid-handshake; the
-                    # listener itself is fine. Back off briefly and retry
-                    # rather than leave a socket file nobody answers.
+                    # Out of fds or a client gave up mid-handshake; the server itself is
+                    # fine. Back off briefly and retry rather than leave a socket file
+                    # nobody answers.
                     if not accept_failing:  # once per streak, not 10/s
                         logger.warning("control accept failed, retrying: %s", e)
                     accept_failing = True
@@ -390,10 +369,8 @@ class ControlServer:
                 logger.exception("control listener stopped: accept failed: %s", e)
                 break
             accept_failing = False
-            # hand each accepted connection
-            # to a worker. Pre-fix the per-connection body ran inline
-            # here; a slow handler stalled every other client at the
-            # socket layer. The pool exists from start() through stop().
+            # Hand each accepted connection to a worker, so a slow handler doesn't stall
+            # other clients. The pool exists from start() through stop().
             pool = self._pool
             if pool is None:
                 # Defensive: stop() may have closed the pool between
@@ -410,37 +387,23 @@ class ControlServer:
                 break
 
     def _serve_one(self, conn: socket.socket) -> None:
-        """Per-connection worker body. split
-        this out of `_loop` so the accept loop can submit each conn
-        to a small ThreadPoolExecutor. Must be exception-safe at the
-        top level -- an uncaught raise here only kills the worker
-        thread, not the listener, but it still loses the reply."""
+        """Per-connection worker body, run in a small ThreadPoolExecutor. Must be
+        exception-safe at the top level: an uncaught raise here only kills the worker
+        thread, not the accept loop, but it still loses the reply."""
         with conn:
             try:
                 conn.settimeout(0.5)
-                # SO_PEERCRED UID check.
-                # The socket file is mode 0600 + lives under
-                # XDG_RUNTIME_DIR (which is mode 0700 by the
-                # systemd-logind contract), so cross-UID connect
-                # is already blocked at the filesystem layer.
-                # SAME-UID processes (a malicious pip dep in the
-                # same venv, a game mod, a misbehaving script)
-                # can still `connect()` and dispatch QUIT /
-                # MODEL / TOGGLE / PITCH / PROFILE without any
-                # auth gate -- the socket is reachable by
-                # design (the WM-shortcut control path) and the
-                # commands have real impact. We read SO_PEERCRED
-                # and reject any UID != ours so the same-UID
-                # trust boundary is at least made explicit (a
-                # regression guard for the 0600 + XDG_RUNTIME_
-                # DIR layer, not a substitute for it).
+                # SO_PEERCRED UID check. The socket file is mode 0600 + lives under
+                # XDG_RUNTIME_DIR (which is mode 0700 by the systemd-logind contract), so
+                # cross-UID connect is already blocked at the filesystem layer. This rejects
+                # any UID != ours as a second line of defense. Processes with the SAME UID
+                # can still connect and send commands: that is the design (the WM-shortcut
+                # control path).
                 if not _check_peer_uid(conn):
                     conn.sendall(b"ERR unauthorized\n")
                     return
-                # read until newline (or the
-                # MAX_COMMAND_BYTES cap), honoring the docstring's
-                # "newline-terminated" promise. Pre-fix this was a
-                # single recv(256) that silently truncated.
+                # Read until newline (or the MAX_COMMAND_BYTES cap); a single recv could
+                # truncate.
                 try:
                     data = (
                         _recv_line(conn, deadline=time.monotonic() + _COMMAND_READ_DEADLINE_S) or ""
@@ -451,17 +414,9 @@ class ControlServer:
                     try:
                         reply = self.handler(data) if data else "ERR empty"
                     except Exception as handler_err:
-                        # pre-fix
-                        # the handler's exception propagated out of
-                        # this with-conn block, was NOT caught by the
-                        # outer except (TimeoutError, OSError), and
-                        # silently killed the `woys-control` listener
-                        # thread. Every subsequent `woys toggle` then
-                        # hung to its client timeout. The wire
-                        # contract is "the server always replies"; any
-                        # exception class from the handler routes to
-                        # an ERR internal reply so the client sees
-                        # the failure mode.
+                        # The wire contract is "the server always replies": any exception
+                        # class from the handler routes to an ERR internal reply, so the
+                        # client sees the failure instead of hanging until its timeout.
                         logger.exception("control handler raised on %r: %s", data, handler_err)
                         reply = f"ERR internal: {type(handler_err).__name__}: {handler_err}"
                 # The read deadline may have left a near-zero timeout.
@@ -471,11 +426,9 @@ class ControlServer:
                 logger.warning("control conn error: %s", e)
 
 
-# SO_PEERCRED UID check. Linux's `struct ucred`
-# is 12 bytes (3 x int32: pid / uid / gid). `SO_PEERCRED` is the
-# kernel API. The check is the regression-guard for the 0600 + XDG_
-# RUNTIME_DIR layer; it does NOT replace those (filesystem perms still
-# do the heavy lifting cross-UID).
+# SO_PEERCRED UID check. Linux's `struct ucred` is 12 bytes (3 x int32: pid / uid / gid).
+# `SO_PEERCRED` is the kernel API. The check backs up the 0600 + XDG_RUNTIME_DIR layer; it
+# does NOT replace it (filesystem perms still do the heavy lifting cross-UID).
 _SO_PEERCRED_STRUCT = "iII"  # 1 x signed pid (i), 2 x unsigned uid/gid (I)
 
 
@@ -526,25 +479,21 @@ def _exit_on_signal(signum: int, _frame: object) -> None:
 def send_command(cmd: str, timeout: float = 30.0) -> str:
     """Client side: connect once, send `cmd`, return reply.
 
-    v0.5.0: default timeout bumped from 1 s to 30 s. Slow commands (MODEL,
+    Default timeout bumped from 1 s to 30 s. Slow commands (MODEL,
     PROFILE) return a job id within milliseconds; the JOB poll happens
     inside the timeout window, so even cold-cache swaps fit comfortably.
 
-    v0.6.6: handles stale socket files. If the TUI was killed without a
-    clean shutdown (kill -9, crash, etc.), the socket path can exist as a
-    file with no listener. We catch ConnectionRefusedError / FileNotFoundError
-    and return a clear ERR string instead of letting the exception escape.
-    A timeout or any other socket error is an ERR line too.
+    Handles stale socket files. If the TUI was killed without a clean shutdown (kill -9,
+    crash, etc.), the socket path can exist as a file nobody serves. We catch
+    ConnectionRefusedError / FileNotFoundError and return a clear ERR string instead of
+    letting the exception escape. A timeout or any other socket error is an ERR line too.
     """
     path = control_socket_path()
     if not path.exists():
         return "ERR control socket not found - TUI not running?"
-    # B34 / corr-022: retry briefly on ConnectionRefusedError. The TUI's
-    # bind → listen → settimeout sequence has a ~50 ms window where
-    # `path.exists()` is True but `connect()` refuses. A client racing
-    # TUI startup hit this consistently before; 3 attempts x 100 ms
-    # absorbs the race without slowing down the truly-stale-socket path
-    # noticeably.
+    # Retry briefly on ConnectionRefusedError. The TUI's bind → listen → settimeout sequence
+    # has a ~50 ms window where `path.exists()` is True but `connect()` refuses. 3 attempts
+    # x 100 ms absorb the race without slowing down the truly-stale-socket path noticeably.
     last_err: BaseException | None = None
     for _ in range(3):
         try:
@@ -552,10 +501,8 @@ def send_command(cmd: str, timeout: float = 30.0) -> str:
                 s.settimeout(timeout)
                 s.connect(str(path))
                 s.sendall((cmd + "\n").encode("utf-8"))
-                # read until newline (or
-                # MAX_REPLY_BYTES). Pre-fix this was recv(512) which
-                # silently truncated the STATUS reply (~250 B and
-                # growing) when it eventually crossed the cap.
+                # Read until newline (or MAX_REPLY_BYTES); a single recv could truncate the
+                # STATUS reply.
                 return _recv_reply(s)
         except ConnectionRefusedError as e:
             last_err = e

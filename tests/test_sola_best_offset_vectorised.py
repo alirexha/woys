@@ -1,12 +1,10 @@
-"""the vectorised `_best_offset`
-must match the pre-fix loop reference exactly (or close enough that
-the only differences are fp-tie reshuffles, not real divergence) over
-a battery of structured and random inputs.
+"""The vectorised `_best_offset` must match the loop reference exactly (or close enough that
+the only differences are fp-tie reshuffles, not real divergence) over a battery of
+structured and random inputs.
 
-If this test ever fails on real-world-shaped data (overlap=800,
-search=64), the SOLA crossfade window has shifted in a way the user
-will hear -- it's a behavioural regression, not just a perf
-regression. The parity test is the null-listener guarantee.
+If this test ever fails on real-world-shaped data (overlap=800, search=64), the SOLA
+crossfade window has shifted in a way that can be heard: a behavioural regression, not just
+a perf regression.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -75,7 +73,7 @@ def test_exact_shift_recovers_same_offset(overlap: int, search: int, threshold: 
             f"shift={true_shift}: loop={off_loop} vec={off_vec}"
         )
         assert fb_loop == fb_vec
-        # F-31-05: both impls must agree on the clipped
+        # Both impls must agree on the clipped
         # predicate too. When `true_shift == search` and the corr
         # cleared threshold, both should flag clipped=True.
         assert cl_loop == cl_vec
@@ -110,7 +108,7 @@ def test_uncorrelated_falls_back_under_threshold(
 
     loop = _best_offset_loop_reference(tail, head, search, threshold)
     vec = _best_offset(tail, head, search, threshold)
-    assert loop == vec  # 3-tuple equality covers the F-31-05 clipped flag
+    assert loop == vec  # 3-tuple equality covers the clipped flag
 
 
 @pytest.mark.parametrize(("overlap", "search", "threshold"), _params())

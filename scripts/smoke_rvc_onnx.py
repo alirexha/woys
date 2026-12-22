@@ -1,4 +1,4 @@
-"""Phase 1 smoke test: run RVC ONNX inference end-to-end on a 1-second clip.
+"""Smoke test: run RVC ONNX inference end-to-end on a 1-second clip.
 
 Bypasses upstream's pipeline classes - uses onnxruntime directly to verify:
   - ORT CUDA EP loads on this driver/CUDA combo

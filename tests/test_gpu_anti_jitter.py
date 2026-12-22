@@ -1,4 +1,4 @@
-"""v0.11.0 - unit tests for the GPU anti-jitter features.
+"""Unit tests for the GPU anti-jitter features.
 
 Tests cover:
   * `_resolve_anti_jitter_flags`: mode knob → (clock_lock, torch_keepalive)
@@ -336,14 +336,11 @@ def test_revert_gpu_clock_lock_calls_rgc_when_active() -> None:
 
 
 def test_revert_gpu_clock_lock_failure_keeps_active_and_flags_revert_failed() -> None:
-    """v0.14.0 (area 17 / area 19 / C019): if -rgc fails (sudo revoked,
-    driver flicker), keep `gpu_clock_lock_active=True` AND set the new
-    `gpu_clock_lock_revert_failed=True` flag. Pre-v0.14.0 the function
-    flipped active=False whether or not -rgc succeeded -- a sudo-revoked
-    failure left the GPU locked but the engine flagged it as released,
-    so the next engine.start() applied a fresh -lgc on top of the stale
-    lock with no recovery path. The new flag lets _apply_gpu_clock_lock
-    detect the stale lock and run a recovery -rgc before -lgc.
+    """If -rgc fails (sudo revoked, driver flicker), keep `gpu_clock_lock_active=True` AND
+    set the `gpu_clock_lock_revert_failed=True` flag. Otherwise the engine would treat a
+    still-locked GPU as released and the next start would apply a fresh -lgc on top of the
+    stale lock. The flag lets _apply_gpu_clock_lock detect the stale lock and run a recovery
+    -rgc before -lgc.
     """
     eng = _mk_engine(
         gpu_clock_lock_enabled=True,
@@ -365,7 +362,7 @@ def test_revert_gpu_clock_lock_failure_keeps_active_and_flags_revert_failed() ->
 
 
 def test_revert_gpu_clock_lock_success_clears_revert_failed_flag() -> None:
-    """v0.14.0: a successful -rgc clears both `active` and the
+    """A successful -rgc clears both `active` and the
     `revert_failed` flag (e.g. user re-grants sudo and engine.stop()
     runs cleanly)."""
     eng = _mk_engine(

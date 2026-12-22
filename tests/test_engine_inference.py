@@ -1,11 +1,9 @@
 """Unit tests for engine inference helpers.
 
-B17 / B53 / B16 / test-015: pin behavior of `interpolate_voiced_gaps_np`
-before perf-002's vectorization changes the implementation; covers
-synthetic inputs (silence, all-voiced, brief gap, long gap exceeding
-`_VOICED_GAP_MAX_FRAMES`).
+Pin behavior of `interpolate_voiced_gaps_np`; covers synthetic inputs (silence, all-voiced,
+short gap, long gap exceeding `_VOICED_GAP_MAX_FRAMES`).
 
-B56 / B24 / B17: pin `to_pitch_coarse` behavior - early-exit on all-zero
+Pin `to_pitch_coarse` behavior - early-exit on all-zero
 input + boundary cases that match the upstream RVC f0-coarse contract.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
@@ -52,11 +50,8 @@ def test_interpolate_all_voiced_unchanged() -> None:
 
 
 def test_interpolate_short_gap_bridges_log_linearly() -> None:
-    """the gap-bridge is log-linear
-    in f0, not linear-in-Hz. Pre-fix this test asserted the Hz-linear
-    contour; post-fix the values are the geometric interpolant. Pin
-    log-linear by checking each interior frame equals
-    `exp(log(lo)*(1-alpha) + log(hi)*alpha)`."""
+    """The gap-bridge is log-linear in f0, not linear-in-Hz. Check that each interior frame
+    equals `exp(log(lo)*(1-alpha) + log(hi)*alpha)`."""
     pitchf = np.array(
         [100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 200.0, 200.0],
         dtype=np.float32,
@@ -83,12 +78,9 @@ def test_interpolate_short_gap_bridges_log_linearly() -> None:
 
 
 def test_interpolate_log_geometric_midpoint() -> None:
-    """review-required test: bridge
-    100 Hz -> 400 Hz across a 5-frame gap. Midpoint must be ~200 Hz
-    (geometric mean, log-linear) and decidedly NOT 250 Hz (arithmetic
-    mean, Hz-linear). The 25% delta at the midpoint is the size of
-    the audible "sag" the fix removes from voiced->unvoiced->voiced
-    transitions."""
+    """Bridge 100 Hz -> 400 Hz across a 5-frame gap. Midpoint must be ~200 Hz (geometric
+    mean, log-linear) and NOT 250 Hz (arithmetic mean, Hz-linear), which is audible as a
+    "sag" in voiced->unvoiced->voiced transitions."""
     # 5-frame gap: indices 1..5; anchors at idx 0 (100) and idx 6 (400).
     pitchf = np.array(
         [100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 400.0],
@@ -102,7 +94,7 @@ def test_interpolate_log_geometric_midpoint() -> None:
     # Refute the Hz-linear midpoint (== 250). Should miss by ~50.
     assert abs(out[3] - 250.0) > 40.0, (
         f"Midpoint at {out[3]:.2f} is suspiciously close to the Hz-linear "
-        "value (250). F-31-03 must put it at the geometric mean (200)."
+        "value (250). It must be at the geometric mean (200)."
     )
 
 
@@ -128,7 +120,7 @@ def test_interpolate_handles_nan() -> None:
     out = interpolate_voiced_gaps_np(pitchf)
     assert not np.isnan(out).any()
     # Bridge between idx 0 (100) and idx 3 (200): alphas at 1/3 and 2/3.
-    # F-31-03: log-linear interpolation.
+    # Log-linear interpolation.
     log_lo = np.log(100.0)
     log_hi = np.log(200.0)
     np.testing.assert_allclose(out[1], np.exp(log_lo * (2 / 3) + log_hi * (1 / 3)), rtol=1e-5)
@@ -139,7 +131,7 @@ def test_interpolate_handles_nan() -> None:
 
 
 def test_pitch_coarse_all_zero_short_circuits() -> None:
-    """B56 / perf-003: early-exit on all-zero input. Returns int64 zeros
+    """Early-exit on all-zero input. Returns int64 zeros
     + float32 zeros without running the full mel transform."""
     coarse, pitch = to_pitch_coarse(np.zeros(50, dtype=np.float32), target_len=50)
     np.testing.assert_array_equal(coarse, np.zeros(50, dtype=np.int64))
@@ -173,11 +165,9 @@ def test_pitch_coarse_short_input_right_aligned() -> None:
 
 
 def test_pitch_coarse_overlength_keeps_trailing_frames() -> None:
-    """an over-length pitchf must keep its *last*
-    target_len frames, matching upstream `Pipeline.py:288`
-    (`pitch[:, -feats_len:]`). Pre-fix it kept the *first* target_len
-    frames (`pitchf[:n]`), temporally scrambling the F0 contour against
-    the content features."""
+    """An over-length pitchf must keep its *last* target_len frames, matching upstream
+    `Pipeline.py:288` (`pitch[:, -feats_len:]`). Keeping the first frames would misalign the
+    F0 contour with the content features."""
     target_len = 10
     # 25 distinct frames so leading vs trailing slices are unambiguous.
     pitchf = np.arange(1, 26, dtype=np.float32) * 20.0  # 20, 40, ... 500
@@ -185,7 +175,7 @@ def test_pitch_coarse_overlength_keeps_trailing_frames() -> None:
     # `pitch` (the float32 return) must hold the TRAILING target_len frames.
     np.testing.assert_array_equal(pitch, pitchf[-target_len:])
     assert not np.array_equal(pitch, pitchf[:target_len]), (
-        "keeping the leading frames is the F-31-02 bug"
+        "keeping the leading frames misaligns the pitch"
     )
 
 
@@ -198,7 +188,7 @@ def test_pitch_coarse_returns_correct_shapes(voiced_count: int) -> None:
 
 
 def test_pitch_coarse_negative_input_clamped_not_int64_min() -> None:
-    """v0.14.0 (area 7 / C093): negative pitchf must NOT propagate
+    """Negative pitchf must NOT propagate
     NaN through log -> mask -> clip -> int64 to produce INT64_MIN.
     RMVPE in practice emits non-negative Hz, but transient / NaN-replaced
     regions can leak negatives. Clamping at function entry preserves
@@ -216,7 +206,7 @@ def test_pitch_coarse_negative_input_clamped_not_int64_min() -> None:
 
 
 def test_pitch_coarse_all_negative_returns_zeros() -> None:
-    """v0.14.0 (area 7 / C093): all-negative pitchf clamps to all-zero
+    """All-negative pitchf clamps to all-zero
     and short-circuits (same path as the all-zero input case).
     """
     pitchf = np.array([-100.0, -200.0, -700.0, -2000.0], dtype=np.float32)
@@ -245,17 +235,15 @@ class _CaptureRvc:
 def test_pitch_shift_modifies_pitchf_and_pitch_coarse_consistently(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """v0.14.0 (area 4 / area 7 / C001): pitch shift in semitones must be
+    """Pitch shift in semitones must be
     applied to the f0 vector BEFORE deriving pitch_coarse. Otherwise
     pitch_coarse points at the unshifted f0 bin while pitchf is the
     shifted Hz vector -> RVC sees mismatched harmonic-source vs pitch-
     class-embedding pairs.
 
-    Drives the engine's real in-process `_infer` with stub sessions: a flat
-    220 Hz RMVPE contour and f0_up_key=+12 must reach the RVC session as
-    pitchf=440 Hz AND the coarse bins of 440 Hz. The pre-v0.14.0 order
-    (coarse from the unshifted f0, shift applied to pitchf afterwards)
-    feeds the 220 Hz bins and fails the `pitch` assertion.
+    Drives the engine's real in-process `_infer` with stub sessions: a flat 220 Hz RMVPE
+    contour and f0_up_key=+12 must reach the RVC session as pitchf=440 Hz AND the coarse
+    bins of 440 Hz. Deriving coarse from the unshifted f0 would feed the 220 Hz bins.
     """
     from audio.engine import EngineConfig, RealtimeEngine
 
