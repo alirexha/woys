@@ -1,8 +1,7 @@
 """`models download` must not replace the SHA-pinned foundation weights.
 
-Voices are saved by basename into the directory that also holds
-contentvec / rmvpe. A repo file named e.g. `sub/contentvec-f.onnx`
-used to unlink the pinned weight and put the repo's file in its place.
+Voices are saved by basename into the directory that also holds contentvec / rmvpe. A repo
+file named e.g. `sub/contentvec-f.onnx` must not replace the pinned weight.
 """
 
 from __future__ import annotations

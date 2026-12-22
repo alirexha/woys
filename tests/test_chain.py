@@ -1,9 +1,8 @@
-"""v0.13.2 - guard rails for the RNNoise chain module.
+"""Guard rails for the RNNoise chain module.
 
-These tests do NOT exercise pactl/pipewire-pulse - they would need a
-real pipewire-pulse session and the LADSPA plugin installed, neither of
-which we want CI to depend on. They DO lock in the topology decisions
-that fix v0.13.0's leak so a future refactor can't quietly regress:
+These tests do NOT exercise pactl/pipewire-pulse: they would need a real pipewire-pulse
+session and the LADSPA plugin installed, neither of which we want CI to depend on. They DO
+lock in the topology decisions that keep audio from leaking to the speakers:
 
   * woys-mic-clean uses media.class=Audio/Sink (NOT Audio/Source/Virtual).
   * Both legs of the chain are mono (channels=1) end to end.
@@ -82,7 +81,7 @@ class _PactlRouter:
 
 
 def _patch_relabel_noop() -> Any:
-    """v0.14.1 - chain.setup/teardown call audio.pipewire.relabel_source.
+    """Chain.setup/teardown call audio.pipewire.relabel_source.
     Tests that don't care about the relabel itself stub it out so the
     pipewire module isn't required and pactl's source-state assumptions
     aren't tripped by an extra unload+reload pair."""
@@ -90,9 +89,8 @@ def _patch_relabel_noop() -> Any:
 
 
 def test_setup_loads_audio_sink_class_and_mono_chain() -> None:
-    """v0.13.2 routing fix + v0.13.3 friendly-naming topology. Regression guard
-    for: media.class=Audio/Sink, channels=1 throughout, and a user-facing
-    remap-source named `woys-clean` with matching device.description."""
+    """Regression guard for: media.class=Audio/Sink, channels=1 throughout, and a
+    user-facing remap-source named `woys-clean` with matching device.description."""
     router = _PactlRouter(
         sources="1\twoys-mic\tdummy-driver\t1\tIDLE\n",
         modules="",  # no stale chain
@@ -107,14 +105,13 @@ def test_setup_loads_audio_sink_class_and_mono_chain() -> None:
 
     assert rc == 0
     loads = [c for c in router.calls if len(c) >= 2 and c[1] == "load-module"]
-    assert len(loads) == 4, f"expected 4 load-module calls (v0.13.3), got {loads}"
+    assert len(loads) == 4, f"expected 4 load-module calls, got {loads}"
 
     null_sink, ladspa_sink, loopback, user_remap = loads
 
-    # 1. Null-sink: must be Audio/Sink (NOT Audio/Source/Virtual - that
-    #    was the v0.13.0 bug). Description is the _internal- marker so
-    #    users see "this isn't the source you want" in the dropdown.
-    #    v0.14.1: also carries node.passive=true (PipeWire-native hint
+    # 1. Null-sink: must be Audio/Sink (NOT Audio/Source/Virtual, which leaks to the
+    #    speakers). Description is the _internal- marker so users see "this isn't the source
+    #    you want" in the dropdown. Also carries node.passive=true (PipeWire-native hint
     #    that this is plumbing) and session.suspend-timeout-seconds=0.
     null_sink_props = next((a for a in null_sink if a.startswith("sink_properties=")), "")
     assert "module-null-sink" in null_sink
@@ -123,10 +120,10 @@ def test_setup_loads_audio_sink_class_and_mono_chain() -> None:
     assert "channels=1" in null_sink
     assert f"device.description={chain.DESC_FINAL_SINK}" in null_sink_props
     assert "node.passive=true" in null_sink_props, (
-        f"v0.14.1: null-sink must have node.passive=true; got {null_sink_props!r}"
+        f"null-sink must have node.passive=true; got {null_sink_props!r}"
     )
     assert "session.suspend-timeout-seconds=0" in null_sink_props, (
-        f"v0.14.1: null-sink must have session.suspend-timeout-seconds=0; got {null_sink_props!r}"
+        f"null-sink must have session.suspend-timeout-seconds=0; got {null_sink_props!r}"
     )
     assert chain.DESC_FINAL_SINK.startswith("_internal-"), (
         "internal sink description must be marked clearly"
@@ -134,7 +131,7 @@ def test_setup_loads_audio_sink_class_and_mono_chain() -> None:
 
     # 2. LADSPA-sink: mono, sink_master points at woys-mic-clean,
     #    plugin label is the mono variant, also tagged as internal.
-    #    v0.14.1: also carries node.passive=true.
+    #    Also carries node.passive=true.
     ladspa_props = next((a for a in ladspa_sink if a.startswith("sink_properties=")), "")
     assert "module-ladspa-sink" in ladspa_sink
     assert f"sink_master={chain.SINK_FINAL}" in ladspa_sink
@@ -143,7 +140,7 @@ def test_setup_loads_audio_sink_class_and_mono_chain() -> None:
     assert "channels=1" in ladspa_sink
     assert f"device.description={chain.DESC_BRIDGE}" in ladspa_props
     assert "node.passive=true" in ladspa_props, (
-        f"v0.14.1: ladspa-sink must have node.passive=true; got {ladspa_props!r}"
+        f"ladspa-sink must have node.passive=true; got {ladspa_props!r}"
     )
     assert chain.DESC_BRIDGE.startswith("_internal-")
 
@@ -153,9 +150,9 @@ def test_setup_loads_audio_sink_class_and_mono_chain() -> None:
     assert f"sink={chain.SINK_BRIDGE}" in loopback
     assert "channels=1" in loopback
 
-    # 4. v0.13.3 user-facing remap-source. THIS is what apps pick.
-    #    Both source_name and device.description are user-friendly,
-    #    so Discord/Telegram/CS2/pavucontrol all show the same string.
+    # 4. User-facing remap-source. THIS is what apps pick. Both source_name and
+    #    device.description are user-friendly, so Discord/Telegram/CS2/pavucontrol all show
+    #    the same string.
     assert "module-remap-source" in user_remap
     assert f"master={chain.SINK_FINAL}.monitor" in user_remap
     assert f"source_name={chain.SOURCE_USER_FACING}" in user_remap
@@ -167,11 +164,10 @@ def test_setup_loads_audio_sink_class_and_mono_chain() -> None:
 
 
 def test_descriptions_have_no_spaces() -> None:
-    """v0.13.3 lesson: pactl on pipewire-pulse splits sink/source-property
-    values on whitespace before the proplist parser sees them. A description
-    containing a space is silently truncated at the first space - apps see
-    only the prefix. This test makes sure no future change reintroduces a
-    space into any of the descriptions exposed to users."""
+    """pactl on pipewire-pulse splits sink/source-property values on whitespace before the
+    proplist parser sees them. A description containing a space is silently truncated at the
+    first space. This test makes sure no change introduces a space into any of the
+    descriptions exposed to users."""
     for desc in (
         chain.DESC_USER_FACING,
         chain.DESC_BRIDGE,
@@ -202,8 +198,7 @@ def test_setup_refuses_when_woys_mic_absent() -> None:
 
 
 def test_setup_unloads_stale_chain_before_loading() -> None:
-    """Idempotency: if an old chain is already loaded (including a v0.13.2
-    chain or even a v0.13.0-broken one), setup must clear ALL four module
+    """Idempotency: if an old chain is already loaded, setup must clear ALL four module
     types instead of stacking duplicates."""
     stale = (
         f"42\tmodule-null-sink\tmedia.class=Audio/Source/Virtual sink_name={chain.SINK_FINAL}\n"
@@ -265,8 +260,8 @@ def test_setup_rolls_back_when_ladspa_load_fails() -> None:
 
 
 def test_alsa_leak_links_flags_filter_chain_to_alsa() -> None:
-    """Self-check used by status: if pw-link shows the LADSPA filter-chain
-    output linked to alsa_output (= the v0.13.0 bug), report it."""
+    """Self-check used by status: if pw-link shows the LADSPA filter-chain output linked to
+    alsa_output, report it."""
     pwlink_output = (
         "output.filter-chain-1803-15\n"
         "  |-> alsa_output.pci-0000_00_1f.3.analog-stereo:playback_FL\n"
@@ -327,14 +322,13 @@ def test_disable_no_unit_still_unloads_modules() -> None:
     assert {"50", "51", "52", "53"} <= set(unload_ids)
 
 
-# v0.14.1 - single-default visibility ----------------------------------------
+# Single-default visibility ----------------------------------------
 
 
 def test_setup_relabels_woys_mic_to_internal_raw_bypass() -> None:
-    """v0.14.1 promise: when chain is active, woys-mic shows up to apps
-    as `_internal-raw-bypass` (description), so users see only
-    `woys-clean` as a non-internal woys option in their picker.
-    The source NAME `woys-mic` is preserved for back-compat."""
+    """When the chain is active, woys-mic shows up to apps as `_internal-raw-bypass`
+    (description), so users see only `woys-clean` as a non-internal woys option in their
+    picker. The source NAME `woys-mic` is preserved."""
     router = _PactlRouter(
         sources="1\twoys-mic\tdummy-driver\t1\tIDLE\n",
         modules="",
@@ -359,17 +353,13 @@ def test_setup_relabels_woys_mic_to_internal_raw_bypass() -> None:
 
 
 def test_setup_fails_loudly_when_relabel_fails() -> None:
-    """a relabel failure is a daemon-path step
+    """A relabel failure is a daemon-path step
     that did not complete -- `chain.setup()` must report it via exit 2,
     not swallow it and `return 0`.
 
-    Pre-fix this test asserted `rc == 0` ("setup succeeds even when relabel
-    fails"), which locked in the v0.14.2 bug class: `woys-chain.service`
-    went `active` while a daemon-path mutation had silently not taken (and,
-    before `relabel_source` became atomic, had destroyed woys-mic). The
-    RNNoise chain modules are still loaded and woys-mic is intact
-    (`relabel_source` rolls back atomically) -- but the exit code must make
-    the unit show `failed` so the partial state is visible."""
+    The RNNoise chain modules are still loaded and woys-mic is intact (`relabel_source`
+    rolls back atomically), but the exit code must make `woys-chain.service` show `failed`
+    so the partial state is visible."""
     router = _PactlRouter(
         sources="1\twoys-mic\tdrv\t1\tIDLE\n",
         modules="",
@@ -384,9 +374,8 @@ def test_setup_fails_loudly_when_relabel_fails() -> None:
 
 
 def test_teardown_restores_woys_mic_default_description() -> None:
-    """v0.14.1 promise: after teardown, woys-mic is back to
-    `woys-no-cleanup` so users without the chain see a sensible
-    daily-driver label."""
+    """After teardown, woys-mic is back to `woys-no-cleanup` so users without the chain see
+    a sensible label."""
     router = _PactlRouter(modules="")
     with (
         patch.object(chain.subprocess, "run", side_effect=router),
@@ -403,7 +392,7 @@ def test_teardown_restores_woys_mic_default_description() -> None:
 
 
 def test_user_facing_sources_filters_internal_descriptions() -> None:
-    """v0.14.1 - parsing `pactl list sources` output. Sources with
+    """Parsing `pactl list sources` output. Sources with
     descriptions starting with `_internal-` are plumbing; everything
     else is user-facing. Used by `chain.status()` to render the
     'apps will display' section."""
@@ -467,9 +456,7 @@ Source #2
 """
     rows = chain._user_facing_sources(sample)
     names = [name for name, _ in rows]
-    assert "foo.monitor" not in names, (
-        "v0.14.1: Monitor of _internal-... must be filtered out as plumbing"
-    )
+    assert "foo.monitor" not in names, "Monitor of _internal-... must be filtered out as plumbing"
     assert "real-mic" in names
 
 
@@ -511,10 +498,8 @@ def test_health_check_passes_when_plumbing_is_healthy(
 def test_health_check_fails_when_default_sink_is_woys_null_sink(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The load-bearing assertion (CX2's mandatory scope pin): v0.14.2
-    left the system default sink pointed at a woys null-sink, silently
-    routing all desktop audio into woys plumbing. A leak-only check would
-    miss this -- `--check` must catch it."""
+    """A default sink that points at a woys null-sink silently routes all desktop audio into
+    woys plumbing. A leak-only check would miss this; `--check` must catch it."""
     monkeypatch.setattr(chain, "_source_present", lambda name: True)
     monkeypatch.setattr(chain, "_default_sink", lambda: chain.SINK_FINAL)
     monkeypatch.setattr(chain, "_alsa_leak_links", lambda: [])

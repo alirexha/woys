@@ -1,8 +1,8 @@
 """SOLA crossfade unit tests.
 
-These verify the building blocks (Hann windows, cross-correlation alignment,
-state machine). The end-to-end "no audible artifact at chunk boundary" test
-requires the real engine and lives in `test_engine_sola_*` (Phase B integ).
+These verify the building blocks (Hann windows, cross-correlation alignment, state machine).
+The end-to-end "no audible artifact at chunk boundary" test requires the real engine and
+lives in `test_engine_sola_*`.
 """
 
 from __future__ import annotations
@@ -31,8 +31,8 @@ def test_best_offset_finds_aligned_shift() -> None:
     """Synthesize a tail, place a copy of it at a known shift inside a
     longer 'head' buffer, recover the shift via _best_offset.
 
-    v0.7.0-rc5: search range is now `[0, search]` (one-sided) to match
-    upstream w-okada's contract. true_shift values are in that range.
+    The search range is `[0, search]` (one-sided) to match upstream w-okada's contract.
+    true_shift values are in that range.
     """
     rng = np.random.default_rng(seed=42)
     overlap = 128
@@ -48,9 +48,8 @@ def test_best_offset_finds_aligned_shift() -> None:
         recovered, fell_back, clipped = _best_offset(tail, head, search=search, threshold=0.5)
         assert recovered == true_shift, f"expected {true_shift}, got {recovered}"
         assert not fell_back, f"unexpected threshold-fallback at shift {true_shift}"
-        # F-31-05: `clipped` mirrors `best_idx == search`. The fixture
-        # walks through true_shift == search (16) on the last iteration,
-        # so the predicate is exercised in both states.
+        # `clipped` mirrors `best_idx == search`. The fixture walks through true_shift ==
+        # search (16) on the last iteration, so the predicate is exercised in both states.
         assert clipped == (true_shift == search)
 
 
@@ -65,7 +64,7 @@ def test_best_offset_below_threshold_returns_zero() -> None:
     offset, fell_back, clipped = _best_offset(tail, head, search=search, threshold=0.9)
     assert offset == 0
     assert fell_back
-    # F-31-05: clipped never fires when we fell back (offset is forced to 0).
+    # Clipped never fires when we fell back (offset is forced to 0).
     assert not clipped
 
 
@@ -82,10 +81,9 @@ def test_best_offset_silent_tail() -> None:
 
 
 def test_sola_first_chunk_emits_chunk_n() -> None:
-    """v0.7.0-rc5 contract: input is sized chunk_n + cf + search; output
-    on every call is exactly chunk_n samples. First chunk emits the
-    leading chunk_n samples; the trailing cf samples become prev_tail.
-    The trailing `search` slack is unused on first chunk."""
+    """Input is sized chunk_n + cf + search; output on every call is exactly chunk_n
+    samples. First chunk emits the leading chunk_n samples; the trailing cf samples become
+    prev_tail. The trailing `search` slack is unused on first chunk."""
     cfg = SOLAConfig(rate=16_000, crossfade_ms=20.0, search_ms=4.0)
     sola = SOLAStream(cfg)
     cf = cfg.crossfade_samples
@@ -126,13 +124,10 @@ def test_sola_no_nan_or_clip_on_random_stream() -> None:
 
 
 def test_sola_emit_length_constant_across_offsets() -> None:
-    """v0.7.0-rc5 invariant: SOLA emits chunk_n samples regardless of
-    which alignment offset wins. Pre-rc5, output length depended on
-    offset (variable, draining the downstream buffer); rc5's upstream-
-    style contract makes output length fixed by sizing the input to
-    chunk_n + cf + search and sliding the emit window inside the slack.
-    This test pins the invariant against threshold-fallback (worst case)
-    and against forced-correlation-success (best case)."""
+    """SOLA emits chunk_n samples regardless of which alignment offset wins: the input is
+    sized to chunk_n + cf + search and the emit window slides inside the slack. This test
+    pins the invariant against threshold-fallback (worst case) and against
+    forced-correlation-success (best case)."""
     cfg_fb = SOLAConfig(rate=16_000, crossfade_ms=20.0, search_ms=4.0, corr_threshold=0.99)
     cfg_ok = SOLAConfig(rate=16_000, crossfade_ms=20.0, search_ms=4.0, corr_threshold=0.5)
     cf = cfg_fb.crossfade_samples
@@ -148,8 +143,7 @@ def test_sola_emit_length_constant_across_offsets() -> None:
     sola_fb.process(rng.standard_normal(chunk_sz).astype(np.float32))  # warmup
     out_fb = sola_fb.process(rng.standard_normal(chunk_sz).astype(np.float32))
     assert out_fb.shape == (chunk_n,), (
-        f"fallback emit {out_fb.shape[0]} != chunk_n {chunk_n}; "
-        "the rc4 zero-pad regression must not return."
+        f"fallback emit {out_fb.shape[0]} != chunk_n {chunk_n}; no zero-padding."
     )
     assert sola_fb.fallback_count == 1
 
@@ -167,11 +161,9 @@ def test_sola_emit_length_constant_across_offsets() -> None:
 
 
 def test_sola_emit_is_signal_not_zeros() -> None:
-    """v0.7.0-rc5 contract guarantees output length without padding silence.
-    A non-silent input must produce a non-silent emit - there must be NO
-    trailing zero-pad region. This is the test that would have caught the
-    rc4 zero-pad regression: rc4 emitted chunk_n samples but with a known-
-    silence suffix, producing audible cuts. rc5 must not."""
+    """The output length must not come from padding with silence. A non-silent input must
+    produce a non-silent emit, with NO trailing zero-pad region, which would be heard as a
+    cut."""
     cfg = SOLAConfig(rate=16_000, crossfade_ms=20.0, search_ms=4.0, corr_threshold=0.99)
     sola = SOLAStream(cfg)
     cf = cfg.crossfade_samples
@@ -189,11 +181,10 @@ def test_sola_emit_is_signal_not_zeros() -> None:
 
     assert out.shape == (chunk_n,)
     # Tail of emit (the last `search` samples) must not be all-zeros.
-    # Pre-rc5's pad-on-fallback path would have produced exactly that.
     tail_rms = float(np.sqrt(np.mean(out[-search:].astype(np.float64) ** 2)))
     assert tail_rms > 1e-3, (
         f"emit tail RMS={tail_rms:.6f} suggests zero-pad regression; "
-        "rc5 must emit real signal across the full chunk_n window."
+        "SOLA must emit real signal across the full chunk_n window."
     )
     # Whole-emit RMS should be in a reasonable range for unit-scale noise input.
     full_rms = float(np.sqrt(np.mean(out.astype(np.float64) ** 2)))

@@ -1,10 +1,9 @@
-"""review: structural guard rails for install.sh.
+"""Structural guard rails for install.sh.
 
-The real install builds a venv, downloads ~1 GiB of weights and touches
-systemd, so it can't run in CI. Two kinds of tests cover it instead: text
-checks that pin the orderings the audit fixed, and `_run_install` runs the
-real script in a sandbox HOME with stub uv / pactl / nvidia-smi /
-systemctl / gcc / make on a PATH that holds nothing else.
+The real install builds a venv, downloads ~1 GiB of weights and touches systemd, so it can't
+run in CI. Two kinds of tests cover it instead: text checks that pin the order of the steps,
+and `_run_install` runs the real script in a sandbox HOME with stub uv / pactl / nvidia-smi
+/ systemctl / gcc / make on a PATH that holds nothing else.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -166,11 +165,11 @@ def test_sandbox_install_succeeds(tmp_path: Path) -> None:
 
 
 def test_prereqs_and_venv_build_run_before_destructive_migration() -> None:
-    """the destructive vcclient-cachy -> woys migration
+    """The destructive vcclient-cachy -> woys migration
     must run *after* the prereq checks and the venv + deps build.
 
-    Pre-fix the migration ran first, so a `set -e` abort on a venv-build
-    failure left the old install dismantled and the new one unbuilt.
+    If the migration ran first, a `set -e` abort on a venv-build failure would leave the old
+    install dismantled and the new one unbuilt.
     """
     migrate_pos = INSTALL_SH.index("migrate_to_woys.py")
     pactl_check = INSTALL_SH.index("command -v pactl")
@@ -188,10 +187,8 @@ def test_pinned_requirements_install_before_editable_no_deps_package() -> None:
     """install the pinned dependency closure
     (requirements.txt) first, then the woys package with `--no-deps`.
 
-    Pre-fix it was `pip install -e .` then `pip install -r
-    requirements.txt` -- an order-dependent double-install where the second
-    command silently re-resolved the first, and the slow torch + ORT-GPU
-    step was paid twice.
+    Two pip installs would be order-dependent (the second silently re-resolves the first)
+    and would pay for the slow torch + ORT-GPU step twice.
     """
     req_install = INSTALL_SH.index("pip install --python")
     # The line that installs the editable package.
@@ -212,10 +209,10 @@ def test_pinned_requirements_install_before_editable_no_deps_package() -> None:
 
 
 def test_install_sh_hard_fails_on_missing_nvidia_smi() -> None:
-    """a missing NVIDIA GPU must hard-fail UNCONDITIONALLY -- not
+    """A missing NVIDIA GPU must hard-fail UNCONDITIONALLY -- not
     warn-and-continue, and with no opt-out flag that promises a CPU path
     the engine does not actually provide (woys is GPU-only)."""
-    # The pre-fix warn-and-continue line must be gone.
+    # There must be no warn-and-continue line.
     assert "engine will fall back to CPU" not in INSTALL_SH, (
         "the misleading 'fall back to CPU' warning must be removed"
     )
@@ -235,7 +232,7 @@ _WEIGHTS = ("rmvpe_wrapped.onnx", "contentvec-f.onnx", "vctk_p226_v2_40k.onnx")
 
 
 def test_install_sh_verifies_the_weights_and_the_sample_voice(tmp_path: Path) -> None:
-    """the install must verify both foundation
+    """The install must verify both foundation
     weights and the sample voice. Run it rather than grep for the
     names, which would also pass if they only appeared in a comment."""
     run = _run_install(tmp_path, "--no-systemd")
@@ -297,9 +294,8 @@ def _run_install_until_uv(tmp_path: Path, uv_dir: Path | None, env_uv_bin: str |
 
 
 def test_install_finds_uv_on_path(tmp_path: Path) -> None:
-    """uv from the distro package manager (e.g. /usr/bin/uv) is not at
-    ~/.local/bin/uv. Pre-fix install.sh only looked there and failed with
-    'uv is required but not found' for those users."""
+    """uv from the distro package manager (e.g. /usr/bin/uv) is not at ~/.local/bin/uv;
+    install.sh must find it on PATH too."""
     out = _run_install_until_uv(tmp_path, tmp_path / "pkg-bin", None)
     assert "STUB-UV-CALLED" in out and "rc=42" in out, out
 
@@ -317,9 +313,9 @@ def test_install_without_uv_fails_with_hint(tmp_path: Path) -> None:
 
 
 def test_install_fails_without_gcc(tmp_path: Path) -> None:
-    """woys-pw-out is the default playback backend (prefer_native_pw=True)
-    and the engine refuses to start without it. Pre-fix a missing gcc was a
-    warning and install.sh still printed "done" and exited 0."""
+    """woys-pw-out is the default playback backend (prefer_native_pw=True) and the engine
+    refuses to start without it, so a missing gcc must fail the install, not just print a
+    warning."""
     run = _run_install(tmp_path, "--skip-models", "--no-systemd", stubs={"gcc": None})
     assert run.rc == 1, run.out
     assert "gcc" in run.out and "[install] done." not in run.out
@@ -364,9 +360,9 @@ def test_install_migrates_legacy_models_into_the_new_share_dir(tmp_path: Path) -
 
 
 def test_installed_woys_mic_unit_runs_without_local_bin_on_path(tmp_path: Path) -> None:
-    """systemd's user manager does not read shell rc files, so its PATH
-    usually lacks ~/.local/bin. Pre-fix the unit ran `/usr/bin/env woys`,
-    which exits 127 there, and woys-mic never came up at login."""
+    """systemd's user manager does not read shell rc files, so its PATH usually lacks
+    ~/.local/bin. `/usr/bin/env woys` would exit 127 there and woys-mic would never come up
+    at login."""
     run = _run_install(tmp_path, "--skip-models")
     assert run.rc == 0, run.out
     unit = (run.home / ".config" / "systemd" / "user" / "woys-mic.service").read_text()
@@ -397,9 +393,8 @@ def _existing_venv(home: Path) -> None:
 
 
 def test_reinstall_removes_stale_wheel_with_uv_not_pip(tmp_path: Path) -> None:
-    """install.sh builds its venv with `uv venv`, which has no pip. Pre-fix
-    every reinstall ran `python -m pip uninstall`, printed "No module named
-    pip" plus a warning, and never removed the stale wheel."""
+    """install.sh builds its venv with `uv venv`, which has no pip, so a reinstall must not
+    call `python -m pip uninstall`."""
     run = _run_install(tmp_path, "--skip-models", "--no-systemd", setup_home=_existing_venv)
     assert run.rc == 0, run.out
     assert "reusing existing venv" in run.out
@@ -423,9 +418,8 @@ def _config_backups(home: Path) -> None:
 
 @pytest.mark.parametrize("flags", [(), ("--no-systemd",)])
 def test_install_keeps_the_newest_config_backup(tmp_path: Path, flags: tuple[str, ...]) -> None:
-    """Pre-fix the pruning sorted by name and kept whichever name sorted
-    last (here the oldest backup). It also only ran with systemd
-    registration enabled, which has nothing to do with backups."""
+    """Pruning goes by age, not by name (here the oldest backup sorts last by name), and
+    does not depend on systemd registration."""
     run = _run_install(tmp_path, "--skip-models", *flags, setup_home=_config_backups)
     assert run.rc == 0, run.out
     left = sorted(p.name for p in (run.home / ".config" / "woys").glob("config.toml.bak-*"))

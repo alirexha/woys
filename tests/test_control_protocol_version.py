@@ -2,21 +2,12 @@
 on the wire + cli_profile_use wired to the orphaned PROFILE socket
 handler.
 
-Pre-fix:
-- The control-protocol docstring at the top of `tui/control.py` reasoned
-  about "older clients" but no version field existed. A future
-  incompatible wire change would silently fail on older clients.
-- The PROFILE socket handler at `tui/app.py:342-357` was functional but
-  unreachable from the CLI: `woys profile use` only wrote `config.toml`
-  and told the user to "restart the engine" -- so even with the TUI
-  running, the live-apply path was orphaned.
+Two contracts between the CLI and a running TUI:
 
-Post-fix:
-- `PROTOCOL_VERSION = 1` constant in `tui/control.py`. The STATUS reply
-  stamps `proto=1` so a client can read the server version.
-- `cli_profile_use` now tries the socket first (live-apply via
-  `submit_and_wait("PROFILE name")`), with `save_config` as the
-  fallback on transport ERR / state=error / unknown.
+- `PROTOCOL_VERSION = 1` constant in `tui/control.py`. The STATUS reply stamps `proto=1` so
+  a client can read the server version.
+- `cli_profile_use` tries the socket first (live-apply via `submit_and_wait("PROFILE
+  name")`), with `save_config` as the fallback on transport ERR / state=error / unknown.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -49,9 +40,8 @@ def test_protocol_version_constant_exists() -> None:
 
 
 def test_status_reply_stamps_protocol_version() -> None:
-    """The STATUS handler must include `proto=<N>` in its reply so a
-    client can detect the server's wire version. Pre-fix the STATUS
-    reply had no version field at all."""
+    """The STATUS handler must include `proto=<N>` in its reply so a client can detect the
+    server's wire version."""
     from tui.app import VCClientApp
     from tui.config import AppConfig
     from tui.control import PROTOCOL_VERSION
@@ -117,9 +107,7 @@ def test_cli_profile_use_sends_profile_socket_command(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Bug-class half-A: cli_profile_use must actually send PROFILE on
-    the socket. Pre-fix the PROFILE handler in the TUI was orphaned --
-    no caller reached it from the CLI side."""
+    """cli_profile_use must actually send PROFILE on the socket."""
     sent: list[str] = []
 
     def _capturing_submit(cmd: str, **_kw: Any) -> str:
@@ -156,10 +144,9 @@ def test_cli_profile_use_does_not_persist_on_state_done(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """state=done: the TUI's _apply_profile_named (app.py:519) already
-    saved config. The CLI must NOT also write -- double-writing opens
-    a TOCTOU window against the TUI for unrelated fields. Mirrors the
-    F-16-07 `models use` design note."""
+    """state=done: the TUI's _apply_profile_named already saved config. The CLI must NOT
+    also write: double-writing opens a TOCTOU window against the TUI for unrelated fields.
+    Same as `models use`."""
     _cfg_path, save_calls = _stub_cli_profile_use(
         monkeypatch,
         tmp_path,
@@ -216,9 +203,8 @@ def test_cli_profile_use_persists_on_every_transport_err(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Transport-layer ERR (any of the 3 strings): engine not running.
-    Persist config so the next launch picks up the profile.
-    Mirrors F-16-07's "every non-state=done branch persists" design."""
+    """Transport-layer ERR (any of the 3 strings): engine not running. Persist config so the
+    next launch picks up the profile."""
     _cfg_path, save_calls = _stub_cli_profile_use(monkeypatch, tmp_path, reply=reply)
     from woys.profiles import cli_profile_use
 

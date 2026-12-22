@@ -16,7 +16,7 @@ def test_socket_path_lives_in_runtime_dir(monkeypatch) -> None:  # type: ignore[
 
 
 def test_socket_path_fallback_when_xdg_unset(monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    """B52 / test-011: when XDG_RUNTIME_DIR is unset (locked-down CI / minimal
+    """When XDG_RUNTIME_DIR is unset (locked-down CI / minimal
     Linux setups), `control_socket_path` must fall back to a per-uid path
     under /tmp instead of crashing."""
     import os

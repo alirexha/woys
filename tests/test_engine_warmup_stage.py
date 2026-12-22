@@ -1,20 +1,15 @@
 """cold-start moved to the
 worker thread + `warmup_stage` progress field.
 
-Pre-fix `start()` ran `_ensure_sessions` (heavy: ORT/cuDNN), then
-`_warmup_realtime_pipeline` (heavy: up to 16 synthetic `_infer`
-calls), then optionally `warmup_voice_library` (very heavy:
-eager-warms every voice in the library), then `_apply_gpu_clock_
-lock` (subprocess.run nvidia-smi with timeout=4s) -- ALL on the
-caller's thread. The TUI froze for up to ~10 s with a stale
-"engine starting (cudnn warmup ~2s)" toast.
+The heavy start work (`_ensure_sessions`, up to 16 synthetic `_infer` calls in
+`_warmup_realtime_pipeline`, optionally `warmup_voice_library`, and the nvidia-smi call in
+`_apply_gpu_clock_lock` with timeout=4s) can take ~10 s. On the caller's thread it would
+freeze the TUI.
 
-Post-fix `start()` does only sub-millisecond setup (gc disable,
-signal handlers) on the caller's thread, then spawns the worker
-and returns. The worker calls `_worker_preamble()` which does the
-heavy work and updates `stats.warmup_stage` at each documented
-step. Preamble failures land async via `stats.crashed=True` +
-`record_error(...)`.
+`start()` does only sub-millisecond setup (gc disable, signal handlers) on the caller's
+thread, then spawns the worker and returns. The worker calls `_worker_preamble()` which does
+the heavy work and updates `stats.warmup_stage` at each documented step. Preamble failures
+land async via `stats.crashed=True` + `record_error(...)`.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -67,10 +62,7 @@ def test_warmup_stage_field_exists() -> None:
 def test_start_returns_promptly_even_when_preamble_is_slow(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Bug-class test for the review's primary claim. With a 500 ms
-    preamble, `start()` itself must return in well under 100 ms.
-    Pre-fix start() blocked for the full preamble before spawning
-    the worker."""
+    """With a 500 ms preamble, `start()` itself must return in well under 100 ms."""
     from audio import engine
 
     eng = engine.RealtimeEngine(engine.EngineConfig())
@@ -84,10 +76,7 @@ def test_start_returns_promptly_even_when_preamble_is_slow(
     eng.start()
     elapsed = time.monotonic() - t0
 
-    assert elapsed < 0.1, (
-        f"F-merged-030: start() must return promptly (sub-100ms); "
-        f"pre-fix it ran the full preamble synchronously. Got {elapsed:.3f}s"
-    )
+    assert elapsed < 0.1, f"start() must return promptly (sub-100ms); Got {elapsed:.3f}s"
     # The worker is doing the slow preamble in the background.
     assert eng._thread is not None and eng._thread.is_alive()
     # Wait for preamble to finish so we can assert the stage progression.
@@ -106,15 +95,13 @@ def test_start_returns_promptly_even_when_preamble_is_slow(
 def test_preamble_failure_lands_on_stats_crashed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Bug-class test. When the preamble raises (e.g., missing model
+    """When the preamble raises (e.g., missing model
     -> FileNotFoundError), start() ITSELF returns OK (the spawn
     succeeded); the failure surfaces ASYNC via `stats.crashed=True`
     + `record_error(...)`. The TUI's _refresh_stats notify path
     then picks it up.
 
-    Pre-fix the same FileNotFoundError raised SYNCHRONOUSLY from
-    start(); _start_engine in app.py caught it. Post-fix the
-    exception path is async."""
+    The exception arrives async, not from start()."""
     from audio import engine
 
     eng = engine.RealtimeEngine(engine.EngineConfig())
@@ -144,12 +131,10 @@ def test_preamble_failure_lands_on_stats_crashed(
 
 
 def test_stop_during_preamble_cancels_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Coordination with F-merged-018's _lifecycle_lock. A stop()
-    fired while the preamble is in flight must coordinate cleanly:
-    stop() takes the lock + sets _stop_event; the preamble's
-    _lifecycle_lock acquisition then blocks; once the worker
-    eventually acquires, it sees _stop_event and bails. No
-    crashed-state, no leaked thread."""
+    """A stop() fired while the preamble is in flight must coordinate cleanly: stop() takes
+    `_lifecycle_lock` + sets _stop_event; the preamble's lock acquisition then blocks; once
+    the worker eventually acquires, it sees _stop_event and bails. No crashed-state, no
+    leaked thread."""
     from audio import engine
 
     eng = engine.RealtimeEngine(engine.EngineConfig())
@@ -198,10 +183,8 @@ def test_warmup_stage_cleared_on_stop(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_start_no_longer_calls_ensure_sessions_directly(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Structural pin. Pre-fix `start()` called `_ensure_sessions()`
-    on the caller's thread. Post-fix that call moves to
-    `_worker_preamble()`. A future refactor that re-introduces a
-    caller-side `_ensure_sessions()` would re-enable the freeze."""
+    """Structural pin: `_ensure_sessions()` is called from `_worker_preamble()`, not from
+    `start()`, where it would freeze the caller."""
     src = Path(__file__).resolve().parent.parent / "src" / "audio" / "engine.py"
     text = src.read_text()
     # Find the start() body. The start() method's body ends at the
@@ -211,11 +194,11 @@ def test_start_no_longer_calls_ensure_sessions_directly(
     next_def_idx = text.find("\n    def ", start_idx + 50)
     start_body = text[start_idx:next_def_idx]
     assert "self._ensure_sessions()" not in start_body, (
-        "F-merged-030: start() must NOT call _ensure_sessions "
+        "start() must NOT call _ensure_sessions "
         "directly anymore; the work belongs in _worker_preamble"
     )
     assert "self._warmup_realtime_pipeline()" not in start_body, (
-        "F-merged-030: start() must NOT call _warmup_realtime_pipeline directly anymore"
+        "start() must NOT call _warmup_realtime_pipeline directly anymore"
     )
     # And the worker preamble HAS them.
     preamble_idx = text.find("def _worker_preamble(self)")

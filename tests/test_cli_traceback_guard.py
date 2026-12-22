@@ -1,4 +1,4 @@
-"""the most common first-run failures must
+"""The most common first-run failures must
 reach a non-developer as one actionable line, not a raw Python traceback or
 a crashed TUI mount.
 
@@ -27,11 +27,10 @@ if str(REPO / "src" / "server") not in sys.path:
 def test_main_guards_operational_errors(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The bug-class test. An operational error from command dispatch must
+    """An operational error from command dispatch must
     become one actionable stderr line + exit 1.
 
-    Pre-fix `main()` had no guard, so the `FileNotFoundError` propagates out
-    of `main()` and `rc = cli.main(...)` raises -- this test errors.
+    A `FileNotFoundError` must not propagate out of `main()`.
     """
     from woys import cli
 
@@ -52,9 +51,8 @@ def test_main_guards_operational_errors(
 
 
 def test_main_woys_debug_preserves_traceback(monkeypatch: pytest.MonkeyPatch) -> None:
-    """WOYS_DEBUG=1 re-raises so developers still get the traceback. (Also
-    passes pre-fix, where everything propagates -- this confirms the guard
-    is *conditional*, paired with the bug-class test above.)"""
+    """WOYS_DEBUG=1 re-raises so developers still get the traceback: the guard is
+    *conditional*."""
     from woys import cli
 
     def _boom() -> int:
@@ -92,8 +90,7 @@ def test_start_engine_surfaces_failure_instead_of_crashing(
     `stats.last_error`, `notify()`, and return False -- not let the
     exception crash the TUI mount.
 
-    Pre-fix `_start_engine` returned None and did not catch, so
-    `app._start_engine()` raises here -- this test errors.
+    `app._start_engine()` must catch the error, not raise it here.
     """
     from tui.app import WoysApp
     from tui.config import AppConfig

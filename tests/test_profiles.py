@@ -1,4 +1,4 @@
-"""Tests for the v0.3.0 profiles system."""
+"""Tests for the profiles system."""
 
 from __future__ import annotations
 

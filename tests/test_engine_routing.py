@@ -1,12 +1,10 @@
-"""Regression test for the v0.1.1 routing bug.
+"""Regression test for the output routing.
 
-The engine in v0.1.0 wrote transformed audio to PortAudio's ALSA-default
-device (laptop speakers) instead of WoysSink. v0.1.1 spawns
-`pacat --device=WoysSink` directly, which is what this test asserts.
+The engine must write transformed audio to WoysSink, not to the system default device
+(laptop speakers).
 
-If this test fails, Discord/Telegram/CS2 will receive silence even though
-they're correctly pointed at `woys-mic`. That's the user-visible
-symptom of the v0.1.0 bug.
+If this test fails, Discord/Telegram/CS2 will receive silence even though they're correctly
+pointed at `woys-mic`.
 """
 
 from __future__ import annotations
@@ -25,9 +23,8 @@ from audio.pipewire import VirtualMic, get_state
 @pytest.mark.pipewire
 @pytest.mark.slow
 def test_engine_writes_to_vcclientcachysink_within_3s() -> None:
-    """Within 3 s of engine start, WoysSink must have a sink-input
-    owned by `woys`. If not, audio is silently going to the
-    system default sink (the v0.1.0 routing bug)."""
+    """Within 3 s of engine start, WoysSink must have a sink-input owned by `woys`. If not,
+    audio is silently going to the system default sink."""
     if shutil.which("pacat") is None or shutil.which("pactl") is None:
         pytest.skip("pacat/pactl missing - pipewire-pulse not installed")
 
@@ -75,8 +72,7 @@ def test_engine_writes_to_vcclientcachysink_within_3s() -> None:
                 break
             time.sleep(0.2)
         assert found, (
-            "engine did not connect to WoysSink within 3 s - audio is "
-            "leaking to a different sink (the v0.1.0 routing bug)."
+            "engine did not connect to WoysSink within 3 s - audio is leaking to a different sink."
         )
     finally:
         eng.stop()
@@ -86,9 +82,8 @@ def test_engine_writes_to_vcclientcachysink_within_3s() -> None:
 @pytest.mark.pipewire
 @pytest.mark.slow
 def test_engine_does_not_open_default_alsa_output_when_monitor_off() -> None:
-    """With monitor=False (default), the engine must NOT also open a stream
-    against the host's default output. v0.1.0 leaked there; v0.1.1 opens
-    the monitor stream only when the user opts in."""
+    """With monitor=False (default), the engine must NOT also open a stream against the
+    host's default output."""
     VirtualMic().ensure()
     state = get_state()
     if not state.fully_present:

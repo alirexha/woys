@@ -1,13 +1,9 @@
 """woys is INDEX-FREE.
 
-Pre-fix `woys models download <repo>` snapshot-fetched any `.index`
-file present in the HF repo (RVC's optional faiss speaker-similarity
-index). The engine never consumed it -- `index_rate` had no
-implementation. Plus `faiss-cpu` was a runtime dependency paid by
-every install for a feature that did not exist.
+The engine has no use for RVC's optional faiss speaker-similarity index (`.index`): there is
+no `index_rate`.
 
-The F-31-01 product decision: drop the unused download AND the
-`faiss-cpu` dependency rather than implement an unused feature.
+So `woys models download <repo>` skips those files, and `faiss-cpu` is not a dependency.
 
 This test pins:
   * `download_repo`'s entry filter excludes `.index` files.
@@ -32,8 +28,7 @@ if str(REPO / "src" / "server") not in sys.path:
 
 
 def test_download_repo_does_not_request_index_files() -> None:
-    """Structural pin: the entry-filter in `download_repo` excludes
-    `.index` files. Pre-fix it accepted both `.onnx` and `.index`."""
+    """Structural pin: the entry-filter in `download_repo` excludes `.index` files."""
     src = REPO / "src" / "woys" / "models.py"
     text = src.read_text()
     # The relevant line is the entries-list comprehension.
@@ -42,15 +37,14 @@ def test_download_repo_does_not_request_index_files() -> None:
     body = text[idx : idx + 200]
     assert ".onnx" in body
     assert ".index" not in body, (
-        "F-31-01 + F-CX6-03: download_repo must NOT request `.index` "
+        "download_repo must NOT request `.index` "
         "files -- woys is index-free. Found `.index` in the entries "
         "filter, which means we're back to fetching the unused file."
     )
 
 
 def test_faiss_cpu_not_in_pyproject() -> None:
-    """`faiss-cpu` must NOT appear as a runtime dependency in
-    `pyproject.toml`. Pre-fix it was pinned at `>=1.8`."""
+    """`faiss-cpu` must NOT appear as a runtime dependency in `pyproject.toml`."""
     text = (REPO / "pyproject.toml").read_text()
     # The forbidden form is `"faiss-cpu>=...",` in a dependency list.
     # We allow the constant string to appear in a COMMENT explaining
@@ -61,13 +55,12 @@ def test_faiss_cpu_not_in_pyproject() -> None:
         if stripped.startswith("#"):
             continue  # comments are allowed to mention the name
         assert "faiss-cpu" not in stripped, (
-            f"F-CX6-03: faiss-cpu must NOT be in pyproject.toml as a runtime dep; found: {line!r}"
+            f"faiss-cpu must NOT be in pyproject.toml as a runtime dep; found: {line!r}"
         )
 
 
 def test_faiss_cpu_not_in_requirements_txt() -> None:
-    """`faiss-cpu` must NOT appear as a pinned wheel in
-    `requirements.txt`. Pre-fix `faiss-cpu==1.13.2` was pinned."""
+    """`faiss-cpu` must NOT appear as a pinned wheel in `requirements.txt`."""
     text = (REPO / "requirements.txt").read_text()
     for line in text.splitlines():
         stripped = line.strip()
@@ -75,15 +68,12 @@ def test_faiss_cpu_not_in_requirements_txt() -> None:
             continue  # comments are allowed
         if stripped.startswith("faiss-cpu") or stripped == "faiss-cpu":
             raise AssertionError(
-                f"F-CX6-03: faiss-cpu must NOT be in requirements.txt; found pinned line: {line!r}"
+                f"faiss-cpu must NOT be in requirements.txt; found pinned line: {line!r}"
             )
 
 
 def test_no_faiss_imports_in_source() -> None:
-    """No file under `src/woys` or `src/audio` imports `faiss`.
-    Pre-fix nothing imported it either (the dep was paid for an
-    unimplemented feature), but pin so a future refactor doesn't
-    silently re-add it."""
+    """No file under `src/woys` or `src/audio` imports `faiss`."""
     forbidden = ["import faiss", "from faiss "]
     for subdir in ("src/woys", "src/audio", "src/tui"):
         path = REPO / subdir
@@ -91,7 +81,7 @@ def test_no_faiss_imports_in_source() -> None:
             text = py.read_text()
             for needle in forbidden:
                 assert needle not in text, (
-                    f"F-31-01: {py.relative_to(REPO)} contains `{needle}`; "
+                    f"{py.relative_to(REPO)} contains `{needle}`; "
                     f"woys is index-free, faiss must not be imported"
                 )
 

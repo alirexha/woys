@@ -7,8 +7,8 @@ the engine crashed, the `_SwapRequest` never resolved (the TUI parked the
 full 10 s and reported no swap error), `cfg.rvc_model` pointed at the
 bad file, and any later request drained in the same batch was stranded.
 
-Post-fix the failure lands on `req.error` + `record_error`, the old voice
-keeps playing, and the rest of the batch is applied.
+The failure lands on `req.error` + `record_error`, the old voice keeps playing, and the rest
+of the batch is applied.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -69,7 +69,7 @@ def test_failed_swap_resolves_request_and_keeps_old_voice(
     eng, old = _engine(monkeypatch)
     req = eng.request_model_swap(BAD)
 
-    eng._maybe_swap_model()  # pre-fix: raises out of the chunk loop
+    eng._maybe_swap_model()  # must not leave the chunk loop
 
     assert req.completion.is_set()
     assert isinstance(req.error, _CorruptModelError)

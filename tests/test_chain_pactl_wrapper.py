@@ -1,16 +1,11 @@
-"""bug-class test.
+"""The pactl wrapper of the chain module.
 
-Pre-fix `chain._pactl` was a thin `subprocess.run(["pactl", ...])`
-with NO `shutil.which` existence check, while its twin
-`audio.pipewire._run_pactl` already had one. On a system without
-`pactl` installed, every chain entry-point (status / setup / teardown
-/ enable / disable) raised `FileNotFoundError` from inside the
-subprocess call -- with no typed error message and no graceful
-exit path. Post-fix the chain wrapper returns
-`CompletedProcess(returncode=127, stderr="pactl not found - ...")`,
-which is the shape every chain caller already handles.
+On a system without `pactl`, the wrapper returns `CompletedProcess(returncode=127,
+stderr="pactl not found - ...")` instead of raising `FileNotFoundError`, like
+`audio.pipewire._run_pactl`. Every chain entry-point (status / setup / teardown / enable /
+disable) already handles that shape.
 
-This test pins the post-fix contract:
+This test pins the contract:
 
   1. When `pactl` is on PATH: chain._pactl runs it (subprocess.run is
      reached, called with bare `"pactl"` as `argv[0]` so the test
@@ -18,11 +13,6 @@ This test pins the post-fix contract:
   2. When `pactl` is NOT on PATH: chain._pactl returns a typed
      CompletedProcess (returncode=127, stderr names pactl) without
      raising and without reaching `subprocess.run`.
-
-A pre-fix bisect would fail leg #2: the wrapper had no `shutil.which`
-gate, so `subprocess.run` was always called, and on a no-pactl
-system it raised `FileNotFoundError` before any returncode could be
-returned.
 """
 
 from __future__ import annotations
@@ -34,10 +24,9 @@ from woys import chain
 
 
 def test_pactl_wrapper_runs_pactl_when_on_path() -> None:
-    """Sanity / post-fix leg 1: when shutil.which finds pactl, the
-    wrapper actually runs the subprocess and uses the bare "pactl"
-    argv[0] (NOT the absolute path) so chain tests' routers can
-    pattern-match on it."""
+    """When shutil.which finds pactl, the wrapper actually runs the subprocess and uses the
+    bare "pactl" argv[0] (NOT the absolute path) so chain tests' routers can pattern-match
+    on it."""
     seen: dict[str, list[str]] = {}
 
     def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -51,26 +40,20 @@ def test_pactl_wrapper_runs_pactl_when_on_path() -> None:
         out = chain._pactl("get-default-sink")
 
     assert out.returncode == 0
-    # Pre-fix would have passed this trivially because there was no
-    # which() call. Post-fix the critical contract: the call uses
-    # bare "pactl", not the absolute path, so test routers keying on
-    # cmd[0] == "pactl" continue to match.
+    # The call uses bare "pactl", not the absolute path, so test routers keying on cmd[0] ==
+    # "pactl" continue to match.
     assert seen["cmd"][0] == "pactl"
     assert seen["cmd"][1] == "get-default-sink"
 
 
 def test_pactl_wrapper_returns_127_when_pactl_missing() -> None:
-    """Post-fix leg 2 — the load-bearing one. Pre-fix had NO
-    shutil.which gate, so `subprocess.run` was always called; on a
-    no-pactl host that raised FileNotFoundError out of the wrapper.
-    Post-fix the wrapper returns a typed CompletedProcess instead."""
+    """Without pactl the wrapper returns a typed CompletedProcess and never calls
+    `subprocess.run`, which would raise FileNotFoundError."""
     called = {"run": False}
 
     def fake_run(*a: object, **kw: object) -> subprocess.CompletedProcess[str]:
         called["run"] = True
-        # Pre-fix this stand-in for subprocess.run would have been
-        # reached and would have raised FileNotFoundError on the
-        # real host. Post-fix we should never get here.
+        # Must never be reached.
         raise FileNotFoundError("pactl")
 
     with (
@@ -82,8 +65,7 @@ def test_pactl_wrapper_returns_127_when_pactl_missing() -> None:
     assert out.returncode == 127
     assert "pactl not found" in out.stderr
     assert out.args == ["pactl", "info"]
-    # The critical post-fix assertion: shutil.which gated the call,
-    # so subprocess.run never ran -- pre-fix this would be True.
+    # shutil.which gated the call, so subprocess.run never ran.
     assert called["run"] is False
 
 

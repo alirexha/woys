@@ -1,12 +1,9 @@
-"""v0.6.8 polish-release regression tests.
+"""Config default, config error and dropped-chunk regression tests.
 
 Three discrete behaviours pinned here:
 
-1. **`AppConfig` defaults forward from `EngineConfig`.** Without this,
-   shared fields drift over releases and fresh installs reproduce bugs we
-   thought were fixed. v0.6.7 shipped with `AppConfig.output_latency_ms = 100`
-   while `EngineConfig.output_latency_ms = 300` - fresh users hit the
-   micro-cut bug v0.6.7 was meant to escape. See `old notes §17`.
+1. **`AppConfig` defaults forward from `EngineConfig`.** Without this, shared fields drift
+   apart and fresh installs run with outdated defaults.
 
 2. **Malformed `config.toml` no longer crashes the app.** TOML decode errors
    and read errors fall back to in-memory defaults with a clear stderr
@@ -39,8 +36,7 @@ from tui.config import AppConfig, load_config  # noqa: E402
 
 
 def test_app_config_forwards_engine_config_defaults() -> None:
-    """Every field that exists in BOTH dataclasses must have the same default
-    value. Catches drift like the v0.6.7 `output_latency_ms` mismatch."""
+    """Every field that exists in BOTH dataclasses must have the same default value."""
     eng_defaults = {f.name: f.default for f in fields(EngineConfig)}
     app_defaults = {f.name: f.default for f in fields(AppConfig)}
 
@@ -63,12 +59,8 @@ def test_app_config_forwards_engine_config_defaults() -> None:
 
 
 def test_app_config_output_latency_ms_is_engine_default() -> None:
-    """Pin the current expected value explicitly so a future re-bump in
-    EngineConfig is visible at this level too. v0.6.8 pinned 300; v0.7.0-rc1
-    dropped to 80 (user-rejected); v0.7.0-rc2 bumped to 220 (also
-    user-rejected in real Telegram VoIP); v0.7.0-rc3 bumped to 280 - the
-    last rung before the structural floor. The test pins 280 so a future
-    drift in either direction is caught."""
+    """Pin the current expected value explicitly so a change in EngineConfig is visible at
+    this level too. Lower values (80, 220) caused audible cuts in voice calls."""
     assert AppConfig().output_latency_ms == 280
 
 
@@ -78,9 +70,9 @@ def test_app_config_output_latency_ms_is_engine_default() -> None:
 def test_load_config_handles_malformed_toml(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A user with a broken `config.toml` (typo, fat-fingered edit) used to
-    crash the app with `TOMLDecodeError`. v0.6.8 - print a clear message,
-    fall back to defaults, leave the bad file in place."""
+    """A broken `config.toml` (typo, fat-fingered edit) must not crash the app with
+    `TOMLDecodeError`: print a clear message, fall back to defaults, leave the bad file in
+    place."""
     bad = tmp_path / "config.toml"
     bad.write_text("this is not = valid TOML [[\n")
 
@@ -89,10 +81,6 @@ def test_load_config_handles_malformed_toml(
     # We got a working AppConfig back, not a crash.
     assert isinstance(cfg, AppConfig)
     # And the values are EngineConfig-forwarded defaults, not garbage.
-    # v0.7.0-rc3 - output_latency 220 → 280 (rc2's 220 was user-rejected
-    # in Telegram VoIP). v0.12.4 - chunk_seconds 0.15 → 0.25 (user
-    # picked the chunk_seconds=0.25 family in a perceptual A/B test;
-    # see CHANGELOG v0.12.4 + LESSONS §42).
     assert cfg.output_latency_ms == 280
     assert cfg.chunk_seconds == 0.25
 
@@ -169,9 +157,9 @@ def test_safe_process_returns_none_and_bumps_counter_on_failure() -> None:
 
 
 def test_safe_process_logs_first_three_then_circuit_breaker_fires() -> None:
-    """First three failures log in detail; #4-#49 increment silently;
-    at #50 the B14 circuit breaker fires `_stop_event` so the engine
-    exits cleanly rather than serving silence indefinitely."""
+    """First three failures log in detail; #4-#49 increment silently; at #50 the circuit
+    breaker fires `_stop_event` so the engine exits cleanly rather than serving silence
+    indefinitely."""
     eng = _make_engine_with_stub_inference(raise_exc=RuntimeError("boom"))
     audio = np.zeros(160, dtype=np.float32)
 

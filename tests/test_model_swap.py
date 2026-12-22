@@ -1,4 +1,4 @@
-"""v0.4.1 - model-switching regression tests.
+"""Model-switching regression tests.
 
 Covers the three failures reported in the release plan:
   1. TUI startup ignored `cfg.rvc_model` (used the hardcoded default voice).
@@ -62,8 +62,7 @@ def dummy_voices(tmp_path: Path) -> tuple[Path, Path]:
 
 
 def test_engine_honors_cfg_rvc_model_on_init(dummy_voices: tuple[Path, Path]) -> None:
-    """v0.4.1 #1: the TUI used to drop `cfg.rvc_model` on construct.
-    Verify it's now plumbed through to EngineConfig."""
+    """`cfg.rvc_model` must be plumbed through to EngineConfig."""
     from audio.engine import DEFAULT_RVC_MODEL
     from tui.app import VCClientApp
     from tui.config import AppConfig
@@ -95,11 +94,8 @@ def test_resamplers_initialized_in_constructor() -> None:
     """`_resampler_in` / `_resampler_out` must be
     initialized in `__init__`.
 
-    They used to sit as dead code after a `return` inside the
-    `inference_subprocess_pid` property, so the attributes did not exist
-    until `_run_loop` ran -- any swap-path access (`_maybe_swap_model`,
-    `reload_rvc`) before the run loop raised AttributeError. Pre-fix this
-    test raises AttributeError on the first access; no models needed.
+    The swap path (`_maybe_swap_model`, `reload_rvc`) can access these attributes before
+    `_run_loop` runs, so they must exist after `__init__`. No models needed.
     """
     from audio.engine import EngineConfig, RealtimeEngine
 
@@ -111,14 +107,12 @@ def test_resamplers_initialized_in_constructor() -> None:
 def test_ensure_sessions_raises_clean_filenotfound_for_missing_model(
     tmp_path: Path,
 ) -> None:
-    """a missing model file must raise a typed
+    """A missing model file must raise a typed
     `FileNotFoundError` naming the path.
 
-    Pre-fix `_ensure_sessions` handed the path straight to ONNX Runtime,
-    which raised an opaque ORT-internal exception far from the cause --
-    so `pytest.raises(FileNotFoundError)` does not catch it and this test
-    errors. Post-fix the existence pre-check raises before any session is
-    built (fast, no GPU)."""
+    ONNX Runtime raises an opaque internal exception for a missing file, far from the cause.
+    The existence pre-check raises FileNotFoundError before any session is built (fast, no
+    GPU)."""
     from audio.engine import EngineConfig, RealtimeEngine
 
     missing = tmp_path / "no_such_voice.onnx"
@@ -132,13 +126,8 @@ def test_ensure_sessions_raises_clean_filenotfound_for_missing_model(
     with pytest.raises(FileNotFoundError) as exc:
         eng._ensure_sessions()
     assert str(missing) in str(exc.value), "the error must name the missing path"
-    # the error must ALSO name the
-    # remediation command so the user can act on it without grepping the
-    # repo. F-CX2-04 added the typed-exception path; F-17-15 adds the
-    # actionable-guidance part. The RVC-model branch fires first here
-    # (it's the last entry in the for-loop AND the only one whose
-    # session isn't already loaded by the default config, but the loop
-    # iterates in order and yields on the contentvec entry actually).
+    # The error must ALSO name the remediation command so the user can act on it without
+    # grepping the repo.
     err_text = str(exc.value)
     assert "Fix: run" in err_text, "error must include a 'Fix: run ...' remediation hint"
     assert (
@@ -180,19 +169,14 @@ def test_request_model_swap_replaces_rvc_session() -> None:
 
 
 def test_request_model_swap_queues_each_request_per_call_event() -> None:
-    """pre-fix two requests
-    collapsed into a single `_pending_model_swap` slot -- voiceA was
-    silently dropped and a broadcast `_swap_done.set()` falsely
-    released voiceA's waiter as "done". Post-fix each request lands
-    as its own `_SwapRequest` on the queue with its OWN completion
-    event, so neither swap can be silently dropped and each waiter
-    waits on its own swap."""
+    """Each request lands as its own `_SwapRequest` on the queue with its OWN completion
+    event, so neither swap can be silently dropped and each waiter waits on its own swap."""
     from audio.engine import EngineConfig, RealtimeEngine
 
     eng = RealtimeEngine(EngineConfig(chunk_seconds=0.1))
     r1 = eng.request_model_swap(Path("/tmp/first.onnx"))
     r2 = eng.request_model_swap(Path("/tmp/second.onnx"))
-    # F-23-17: request_model_swap now returns the
+    # Request_model_swap now returns the
     # _SwapRequest itself, not the bare Event, so callers can read
     # `.error` after `.completion.wait()`. Two distinct requests,
     # neither completion set yet (engine never drained the queue).
@@ -206,7 +190,7 @@ def test_request_model_swap_queues_each_request_per_call_event() -> None:
 
 
 def test_status_handler_includes_model_name(dummy_voices: tuple[Path, Path]) -> None:
-    """v0.4.1 #3: STATUS reply must contain `model=<basename>`."""
+    """STATUS reply must contain `model=<basename>`."""
     from tui.app import VCClientApp
     from tui.config import AppConfig
 
@@ -277,15 +261,10 @@ def test_cli_models_use_falls_back_to_config_when_no_socket(
     assert cfg2.rvc_model == str(target.resolve())
 
 
-# --- ----------------------------------------
-# Pre-fix `cli_models_use` only matched `startswith("ERR control socket
-# not found")` -- so when the TUI was kill -9'd (stale socket) or
-# starting up (connect refused), the user's `woys models use X` was
-# silently dropped. The fix broadens the persist branch to cover all
-# three transport-failure ERR strings + the state=error path + the
-# legacy synchronous-OK path. State=done remains the only branch that
-# does NOT persist (the TUI's own MODEL handler at `tui/app.py:306-328`
-# already writes config in that branch).
+# `cli_models_use` persists the model in config.toml for all three transport-failure ERR
+# strings (no TUI, stale socket after kill -9, connect refused while starting), for
+# state=error and for a synchronous OK. state=done is the only branch that does NOT persist:
+# the TUI's own MODEL handler already writes config there.
 #
 # These tests are self-contained: they synthesize a fake model file in
 # tmp_path so they run on CI without a real ~/.local/share/woys/models
@@ -293,9 +272,9 @@ def test_cli_models_use_falls_back_to_config_when_no_socket(
 # covers the end-to-end name lookup against a tmp library.
 
 _SOCKET_ERR_STRINGS = [
-    "ERR control socket not found - TUI not running?",  # pre-fix: already matched
-    "ERR control socket stale - TUI not running?",  # pre-fix: dropped on the floor
-    "ERR control socket refused - TUI not accepting connections?",  # pre-fix: same
+    "ERR control socket not found - TUI not running?",
+    "ERR control socket stale - TUI not running?",
+    "ERR control socket refused - TUI not accepting connections?",
 ]
 
 
@@ -344,10 +323,8 @@ def test_cli_models_use_persists_on_every_socket_err_string(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The bug-class test. For each of the three ERR strings
-    `tui.control.send_command` can emit, `models use` must persist
-    rvc_model to `config.toml` and exit 0. Pre-fix the `stale` and
-    `refused` cases silently dropped the write."""
+    """For each of the three ERR strings `tui.control.send_command` can emit, `models use`
+    must persist rvc_model to `config.toml` and exit 0."""
     from tui.config import AppConfig
     from tui.config import load_config as real_load
     from woys.models import cli_models_use
@@ -358,8 +335,7 @@ def test_cli_models_use_persists_on_every_socket_err_string(
     assert rc == 0, f"socket ERR reply {reply!r} must still exit 0; got {rc}"
     cfg2: AppConfig = real_load(cfg_path)
     assert cfg2.rvc_model == str(model_path.resolve()), (
-        f"socket ERR reply {reply!r} must persist rvc_model to config "
-        f"(F-16-07 bug-class); got {cfg2.rvc_model!r}"
+        f"socket ERR reply {reply!r} must persist rvc_model to config ; got {cfg2.rvc_model!r}"
     )
 
 
@@ -382,17 +358,15 @@ def test_cli_models_use_persists_on_engine_state_error(
     assert rc == 1
     assert "swap failed" in out.err
     cfg2: AppConfig = real_load(cfg_path)
-    assert cfg2.rvc_model == str(model_path.resolve()), (
-        "state=error must still persist rvc_model (F-16-07)"
-    )
+    assert cfg2.rvc_model == str(model_path.resolve()), "state=error must still persist rvc_model"
 
 
 def test_cli_models_use_persists_on_legacy_ok_without_job(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Old synchronous OK reply (no `job=` field) - shouldn't occur
-    post-v0.5.0 but the back-compat branch must persist defensively."""
+    """A synchronous OK reply (no `job=` field), as an old TUI might send, must persist
+    defensively."""
     from tui.config import AppConfig
     from tui.config import load_config as real_load
     from woys.models import cli_models_use
@@ -426,8 +400,7 @@ def test_cli_models_use_does_not_persist_on_state_done(
     assert rc == 0
     cfg2: AppConfig = real_load(cfg_path)
     assert cfg2.rvc_model == "", (
-        "state=done is the TUI-handles-persistence branch; the CLI "
-        "must NOT also write (F-16-07 design note)"
+        "state=done is the TUI-handles-persistence branch; the CLI must NOT also write"
     )
 
 

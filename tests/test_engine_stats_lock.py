@@ -1,9 +1,6 @@
-"""commit-040a: `_stats_lock` for the
-lost-update and TOCTOU bug-classes on `EngineStats`.
+"""`_stats_lock` prevents lost updates and TOCTOU bugs on `EngineStats`.
 
-Pre-fix `EngineStats` was mutated lock-free across 5-6 threads. CX3
-checked the "the GIL makes it fine" objection per-operation and it
-fails for every one:
+`EngineStats` is mutated from 5-6 threads. The GIL alone does not make that safe:
 
 - `stats.<counter> += 1` is LOAD/BINARY_OP/STORE_ATTR -- the GIL
   guarantees each BYTECODE, not the triple. Textbook lost-update.
@@ -14,16 +11,12 @@ fails for every one:
 - The module docstring at engine.py:33-37 claimed "no shared mutable
   state beyond a few atomic-ish primitives" -- false.
 
-Post-fix `self._stats_lock` (a `threading.RLock`) serializes every
-`+=` and every `append+len-check+pop` block. Held for microseconds
-on the hot path; negligible overhead.
+`self._stats_lock` (a `threading.RLock`) serializes every `+=` and every
+`append+len-check+pop` block. Held for microseconds on the hot path; negligible overhead.
 
-These tests verify the lock USAGE pattern is correct (i.e., the
-expected math holds when callers acquire the lock before mutating).
-They do NOT verify that every internal callsite uses the lock --
-that's mechanical code review. The bug-class signal is "without the
-lock, the math fails"; the post-fix signal is "with the lock, the
-math holds".
+These tests verify the lock USAGE pattern is correct (i.e., the expected math holds when
+callers acquire the lock before mutating). They do NOT verify that every internal callsite
+uses the lock.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -65,7 +58,7 @@ def test_stats_lock_exists_and_is_an_rlock() -> None:
 
 
 def test_stats_xruns_lost_update_class_is_protected_under_lock() -> None:
-    """Bug-class A. Four threads each call `with lock: stats.xruns +=
+    """Four threads each call `with lock: stats.xruns +=
     1` 100_000 times. With the lock in place, the final value equals
     `N * threads`. Without the lock the read-modify-write race causes
     `lost-update` -- the final value would be LESS than `N * threads`
@@ -90,12 +83,12 @@ def test_stats_xruns_lost_update_class_is_protected_under_lock() -> None:
     assert eng.stats.xruns == N * THREADS, (
         f"with _stats_lock held around every +=, {THREADS} threads "
         f"x {N} increments must yield {N * THREADS}; got {eng.stats.xruns} "
-        f"(lost-update class: pre-fix this number would be smaller)"
+        f"(lost-update class: without the lock this number would be smaller)"
     )
 
 
 def test_helper_exit_reasons_len_invariant_holds_under_concurrent_append() -> None:
-    """Bug-class B. The cap-at-10 ring (`append + if len > 10: pop(0)`)
+    """The cap-at-10 ring (`append + if len > 10: pop(0)`)
     fires from two threads in production: the helper-stderr drain
     thread (engine.py:3084-3086) and the pacat watchdog thread
     (:3636-3638). Without serialization, two appends followed by two
@@ -129,11 +122,9 @@ def test_helper_exit_reasons_len_invariant_holds_under_concurrent_append() -> No
 
 
 def test_stats_lock_is_held_briefly_does_not_deadlock_with_lifecycle_lock() -> None:
-    """The engine has two locks (commit-038's `_lifecycle_lock` and
-    commit-040a's `_stats_lock`). They are independent and may be held
-    concurrently by different threads. A thread holding `_stats_lock`
-    and a thread holding `_lifecycle_lock` must NOT deadlock on each
-    other.
+    """The engine has two locks (`_lifecycle_lock` and `_stats_lock`). They are independent
+    and may be held concurrently by different threads. A thread holding `_stats_lock` and a
+    thread holding `_lifecycle_lock` must NOT deadlock on each other.
 
     The lifecycle lock is acquired in start() / stop() only; the
     stats lock is acquired on every `+=`. There's no production path

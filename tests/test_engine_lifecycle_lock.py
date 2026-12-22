@@ -1,23 +1,16 @@
-"""serialize `start()` and `stop()` under a
+"""Serialize `start()` and `stop()` under a
 `_lifecycle_lock`, with an idempotence guard inside `stop()`.
 
-CX3 corrected the review's reachability narrative: the "two concurrent
-start() from TUI autostart + socket command" race is NOT reachable
-(autostart and action_toggle_engine run on the single event-loop
-thread; no control command calls start()). The reachable hazards are:
+The hazards:
 
-1. **Concurrent / interleaved stop()** (signal-handler path + action_quit
-   + CLI teardown -- see F-CX3-01). Pre-fix two callers both passed
-   `self._inf_client is not None` and called `_inf_client.stop()` twice;
-   `contextlib.suppress(Exception)` hid the double-teardown error.
-2. **stop() racing start()'s multi-second warmup window** (SIGTERM during
-   autostart). Pre-fix start() could finish populating `_inf_client`
-   AFTER stop() had observed `_inf_client is None` -- so the engine
-   came up "running" after the stop signal landed.
+1. **Concurrent / interleaved stop()** (signal-handler path + action_quit + CLI teardown):
+   two callers must not both tear down `_inf_client`.
+2. **stop() racing start()'s multi-second warmup window** (SIGTERM during autostart):
+   start() must not finish populating `_inf_client` AFTER stop() has observed `_inf_client
+   is None`, or the engine comes up "running" after the stop signal landed.
 
-Post-fix one `_lifecycle_lock` held across the WHOLE body of both
-methods serializes them; the `_stopped` flag short-circuits a redundant
-`stop()` so resources are released exactly once.
+One `_lifecycle_lock` serializes both methods; the `_stopped` flag short-circuits a
+redundant `stop()` so resources are released exactly once.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -39,8 +32,7 @@ if str(REPO / "src" / "server") not in sys.path:
 
 
 def test_lifecycle_lock_exists() -> None:
-    """The fix introduces `_lifecycle_lock`. Future maintainers must
-    not accidentally regress to checking `is_alive()` outside it."""
+    """`is_alive()` must not be checked outside `_lifecycle_lock`."""
     from audio import engine
 
     eng = engine.RealtimeEngine(engine.EngineConfig())
@@ -66,11 +58,8 @@ def test_stopped_flag_starts_false_and_flips_after_first_stop() -> None:
 def test_concurrent_stop_calls_run_inf_client_stop_exactly_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Bug-class test. Two threads concurrently call `stop()` on the
-    same engine. Pre-fix both passed `self._inf_client is not None` and
-    both called `_inf_client.stop()` -- the second call hit a half-torn-
-    down client. Post-fix the lock + `_stopped` guard make exactly one
-    `_inf_client.stop()` call land."""
+    """Two threads concurrently call `stop()` on the same engine. The lock + `_stopped`
+    guard make exactly one `_inf_client.stop()` call land."""
     from audio import engine
 
     eng = engine.RealtimeEngine(engine.EngineConfig())
@@ -122,12 +111,9 @@ def test_concurrent_stop_calls_run_inf_client_stop_exactly_once(
 def test_stop_during_start_warmup_waits_then_tears_down(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Bug-class test (CX3's corrected scenario). A stop() arriving
-    during start()'s multi-second warmup window must wait for warmup
-    to finish before tearing down. Pre-fix stop() observed
-    `_inf_client is None` (start() hadn't yet assigned it) and skipped
-    teardown -- so start() then completed and the engine came up
-    "running" after the stop signal."""
+    """A stop() arriving during start()'s multi-second warmup window must wait for warmup to
+    finish before tearing down. Otherwise it would skip the teardown and the engine would
+    come up "running" after the stop signal."""
     from audio import engine
 
     eng = engine.RealtimeEngine(engine.EngineConfig())
@@ -136,7 +122,7 @@ def test_stop_during_start_warmup_waits_then_tears_down(
     eng.cfg.inference_subprocess = False
     eng.cfg.eager_warmup = False
 
-    # Phase-A: stub the heavy / unsafe pieces of start().
+    # Stub the heavy / unsafe pieces of start().
     monkeypatch.setattr(
         engine,
         "gc",
@@ -204,7 +190,7 @@ def test_stop_during_start_warmup_waits_then_tears_down(
     time.sleep(0.05)
     assert not stop_done.is_set(), (
         "stop() must block on _lifecycle_lock while start()'s warmup "
-        "is in flight; pre-fix stop() raced through with _inf_client "
+        "is in flight; stop() raced through with _inf_client "
         "still None and the engine came up running afterwards"
     )
     # Wait for both to finish.

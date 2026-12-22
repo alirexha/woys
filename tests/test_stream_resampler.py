@@ -1,4 +1,4 @@
-"""v0.6.7 - `_StreamResampler` regression tests.
+"""`_StreamResampler` regression tests.
 
 The realtime engine resamples mic→16k and model_sr→48k once per chunk.
 Stateless `soxr.resample(...)` resets its anti-aliasing filter every call,
@@ -110,11 +110,9 @@ def test_zero_size_chunk_is_safe() -> None:
 
 
 def test_process_after_flush_raises_proves_rebuild_required() -> None:
-    """v0.14.0 (area 4 / C002): after `flush()` finalizes the soxr stream
-    with `last=True`, subsequent `process()` calls raise. The engine's
-    model-swap path used to rely on `if new_sr != old_sr` to rebuild the
-    output resampler; same-rate swaps left a finalized stream in place
-    and the next chunk crashed the engine.
+    """After `flush()` finalizes the soxr stream with `last=True`, subsequent `process()`
+    calls raise. The engine's model-swap path must therefore rebuild the output resampler
+    for same-rate swaps too.
 
     This test pins the underlying soxr behavior so the engine-side fix
     in `_maybe_swap_model` (always rebuild if `resampler_out_was_flushed`)
@@ -128,7 +126,7 @@ def test_process_after_flush_raises_proves_rebuild_required() -> None:
 
 
 def test_rebuild_after_flush_resumes_processing() -> None:
-    """v0.14.0 (area 4 / C002): the documented recovery path after
+    """The documented recovery path after
     finalizing a stream is to construct a fresh `_StreamResampler`. This
     test confirms it works without state leak from the previous instance.
     """

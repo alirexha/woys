@@ -1,9 +1,8 @@
 """MODEL / PROFILE jobs must end in state=error when nothing was applied.
 
-JobRegistry reports state=error only when the job body raises. The job
-bodies used to swallow a failed or timed-out swap (and an unknown
-profile), so `JOB <id>` said done and `woys models use` / `woys profile
-use` printed success and exited 0.
+JobRegistry reports state=error only when the job body raises. The job bodies must therefore
+not swallow a failed or timed-out swap (or an unknown profile): `woys models use` / `woys
+profile use` would print success and exit 0.
 """
 
 from __future__ import annotations

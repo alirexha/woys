@@ -1,26 +1,18 @@
-"""commit-040b: multi-field cfg apply
-consistency.
+"""Multi-field cfg updates are applied together.
 
-Pre-fix `_apply_profile_named` wrote four `engine.cfg.X = ...`
-assignments one at a time:
-  engine.cfg.f0_up_key   = ...
-  engine.cfg.sid         = ...
-  engine.cfg.monitor     = ...
-  engine.cfg.input_gain_db = ...
+A profile change sets several fields at once:
+    engine.cfg.f0_up_key   = ...
+    engine.cfg.sid         = ...
+    engine.cfg.monitor     = ...
+    engine.cfg.input_gain_db = ...
 
-The engine reads those same fields at scattered points within a single
-chunk (`cfg.monitor` at engine.py:3843 and again at :4021; `cfg.input_
-gain_db` at :3908; `cfg.f0_up_key` / `cfg.sid` inside `_infer`). An
-apply interleaved with a chunk left the engine reading a half-applied
-composite: new monitor flag with old pitch, or new pitch with old
-input_gain. The bug class is multi-field *consistency*, distinct from
-the lost-update class of commit-040a.
+The engine reads those same fields at scattered points within a single chunk. Writing them
+one at a time from another thread could leave it with a half-applied mix: new monitor flag
+with old pitch, or new pitch with old input_gain.
 
-Post-fix callers stage a dict of updates via
-`engine.request_cfg_update({...})`; the engine drains the dict
-atomically at the top of each chunk loop iteration via
-`_maybe_apply_pending_cfg()`. Within a chunk the engine sees a
-consistent snapshot.
+Callers stage a dict of updates via `engine.request_cfg_update({...})`; the engine drains
+the dict atomically at the top of each chunk loop iteration via
+`_maybe_apply_pending_cfg()`. Within a chunk the engine sees a consistent snapshot.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -99,7 +91,7 @@ def test_unknown_field_in_update_is_ignored_not_raises() -> None:
 
 
 def test_multi_field_profile_apply_is_atomic_no_half_applied_state() -> None:
-    """Bug-class test (the review's stated case).
+    """The worker must never see a half-applied update.
 
     Simulate the engine's per-chunk read pattern. Worker thread reads
     the four runtime-tunable fields one at a time at scattered points
@@ -109,9 +101,8 @@ def test_multi_field_profile_apply_is_atomic_no_half_applied_state() -> None:
     subsequent read in the same chunk MUST see the SAME profile --
     no mix of old + new fields.
 
-    Pre-fix the TUI thread would mutate the four fields one at a time
-    AFTER the worker had already started reading them; the worker
-    would observe e.g. new f0_up_key with old monitor.
+    Direct writes from the TUI thread could land after the worker had started reading: new
+    f0_up_key with old monitor.
     """
     from audio import engine
 
@@ -179,7 +170,7 @@ def test_multi_field_profile_apply_is_atomic_no_half_applied_state() -> None:
     }, (
         f"the in-chunk snapshot must reflect Profile A wholesale; "
         f"a half-applied composite (Profile A + Profile B mixed) is "
-        f"the F-merged-017 commit-040b bug class. Got: {snap}"
+        f"the half-applied update bug. Got: {snap}"
     )
 
     # The apply is now pending; the NEXT chunk's drain picks it up.
@@ -232,7 +223,7 @@ def test_run_loop_calls_maybe_apply_pending_cfg_at_top_of_chunk() -> None:
     src = Path(__file__).resolve().parent.parent / "src" / "audio" / "engine.py"
     text = src.read_text()
     assert "self._maybe_apply_pending_cfg()" in text, (
-        "_run_loop must drain pending cfg updates at the chunk boundary; see commit-040b doc"
+        "_run_loop must drain pending cfg updates at the chunk boundary"
     )
     # The call must occur near `_maybe_swap_model` so they share the
     # same chunk-boundary semantics.

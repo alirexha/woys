@@ -1,19 +1,16 @@
-"""shared safe runtime-dir helper with hardened
+"""Shared safe runtime-dir helper with hardened
 `/tmp/woys-{uid}/` fallback.
 
-Pre-fix `_runtime_dir` in `tui/control.py` and `woys/instance_lock.py`
-both fell back to `/tmp/woys-{uid}` via `mkdir(parents=True,
-exist_ok=True)` -- inheriting the process umask (typically 0022,
-world-traversable 0755). A co-resident attacker could pre-create or
-symlink the predictable `/tmp/woys-{uid}` path. Two code comments
-falsely asserted the symlink-TOCTOU surface "closes" -- true only on
-the XDG branch.
+The `/tmp/woys-{uid}` fallback (when XDG_RUNTIME_DIR is unset) needs an explicit mode: a
+plain `mkdir(parents=True, exist_ok=True)` inherits the process umask (typically 0022,
+world-traversable 0755), and another local user could pre-create or symlink the predictable
+path.
 
-Post-fix `woys.xdg.safe_runtime_dir` is the single source:
+`woys.xdg.safe_runtime_dir` is the single source:
   * XDG branch creates `$XDG_RUNTIME_DIR/woys/` with mode 0700;
   * `/tmp` fallback first-create uses `mode=0o700, exist_ok=False`;
-  * pre-existing fallback path is lstat-refused unless real-dir
-    + own-UID + no group/other perms;
+  * pre-existing fallback path is lstat-refused unless real-dir + own-UID + no group/other
+    perms;
   * `UnsafeRuntimeDir` raised on any unsafe state.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
@@ -53,10 +50,8 @@ def test_xdg_branch_creates_woys_subdir_with_mode_0700(
 def test_tmp_fallback_first_create_uses_mode_0700(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Bug-class test: when XDG is unset and the fallback path does
-    NOT exist, safe_runtime_dir creates it with `mode=0o700`. Pre-fix
-    `mkdir(parents=True, exist_ok=True)` inherited the umask (0022)
-    and yielded 0755."""
+    """When XDG is unset and the fallback path does NOT exist, safe_runtime_dir creates it
+    with `mode=0o700`, whatever the umask."""
     monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
     # Use a fake UID so the path is unique per test (and so it isn't
     # /tmp/woys-{real_uid}, which the dev machine may already have
@@ -74,10 +69,7 @@ def test_tmp_fallback_first_create_uses_mode_0700(
         rt = safe_runtime_dir()
         assert rt == fallback
         mode = stat.S_IMODE(rt.lstat().st_mode)
-        assert mode == 0o700, (
-            f"/tmp fallback first-create must be mode 0700; "
-            f"got {oct(mode)} (pre-fix umask leaked 0755)"
-        )
+        assert mode == 0o700, f"/tmp fallback first-create must be mode 0700; got {oct(mode)}"
     finally:
         if fallback.exists():
             fallback.rmdir()
@@ -86,8 +78,7 @@ def test_tmp_fallback_first_create_uses_mode_0700(
 def test_tmp_fallback_refuses_world_perms(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Bug-class test: pre-existing `/tmp/woys-{uid}` with world-
-    traversable mode (0755 -- the pre-fix default) must be REFUSED
+    """A pre-existing `/tmp/woys-{uid}` with world-traversable mode (0755) must be REFUSED
     with UnsafeRuntimeDir, not silently used."""
     monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
     fake_uid = 60_000 + os.getpid() % 1000
@@ -168,10 +159,8 @@ def test_tmp_fallback_refuses_wrong_owner(
 
 
 def test_both_control_and_instance_lock_call_safe_helper() -> None:
-    """Structural pin: `tui.control._runtime_dir` and
-    `woys.instance_lock._runtime_dir` MUST both go through
-    `woys.xdg.safe_runtime_dir`. Pre-fix each had its own bare
-    `mkdir(parents=True, exist_ok=True)` with no mode argument."""
+    """Structural pin: `tui.control._runtime_dir` and `woys.instance_lock._runtime_dir` MUST
+    both go through `woys.xdg.safe_runtime_dir`."""
     src_control = (
         Path(__file__).resolve().parent.parent / "src" / "tui" / "control.py"
     ).read_text()
@@ -182,17 +171,13 @@ def test_both_control_and_instance_lock_call_safe_helper() -> None:
     for label, text in (("tui/control.py", src_control), ("woys/instance_lock.py", src_lock)):
         assert "safe_runtime_dir" in text, (
             f"{label}: must delegate to woys.xdg.safe_runtime_dir; "
-            f"pre-fix had its own bare mkdir that inherited umask 0022"
+            f"not a bare mkdir that inherits umask 0022"
         )
-        # The pre-fix false comments must not appear as standalone
-        # assertions. We allow them to appear in a `"""docstring..."""`
-        # context that QUOTES the old wording while explaining the
-        # fix (the natural shape of an review comment) -- the
-        # forbidden form is the standalone phrase asserting the
-        # surface "closes".
+        # Comments that claim the symlink surface "closes" without the checks must not
+        # appear as standalone assertions.
         bad_strings = [
             'symlink TOCTOU surface closes."""',
             '"protected by the caller in tui/control.py")',
         ]
         for bad in bad_strings:
-            assert bad not in text, f"{label}: the false comment {bad!r} must be removed (F-32-02)"
+            assert bad not in text, f"{label}: the comment {bad!r} must be removed"

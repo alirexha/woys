@@ -1,11 +1,9 @@
 """A crash inside `_run_loop` must take its helper threads down with it.
 
-The loop's `finally` joins the pacat writer / watchdog / stderr threads,
-but those threads only exit once `_stop_event` is set -- and only stop()
-used to set it. After a crash nobody had called stop(), so the joins
-timed out, the thread references were dropped, and the writer spun hot
-on a `None` queue for the rest of the session. A TUI restart then added
-a second writer and watchdog racing for the new session's queue.
+The loop's `finally` joins the pacat writer / watchdog / stderr threads, but those threads
+only exit once `_stop_event` is set. After a crash nobody has called stop(), so the loop
+must set it itself. Otherwise the joins time out, the writer spins on a `None` queue, and a
+TUI restart adds a second writer and watchdog racing for the new session's queue.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """

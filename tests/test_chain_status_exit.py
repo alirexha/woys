@@ -1,8 +1,7 @@
 """`woys chain status` must not exit 0 when it cannot read PipeWire state.
 
-The --help exit-code table says an unready environment exits 2. Pre-fix a
-failed `pactl list short modules` printed its error and the command still
-returned 0, so a script checking the exit status saw a healthy chain.
+The --help exit-code table says an unready environment exits 2, so a failed `pactl list
+short modules` must not exit 0: a script checking the exit status would see a healthy chain.
 """
 
 from __future__ import annotations

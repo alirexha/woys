@@ -1,10 +1,9 @@
 """Short CLI commands must not pay for the engine, CUDA or Textual.
 
-`woys toggle` / `woys pitch +1` / `woys status` only send a few bytes over
-the control socket, and they are the commands a window-manager keybinding
-runs. Pre-fix `audio/__init__.py` and `tui/__init__.py` imported
-`audio.engine` (numpy, onnxruntime and its CUDA/cuDNN preload) and `tui.app`
-(all of Textual) eagerly, so every key press cost ~0.5 s and ~200 MB.
+`woys toggle` / `woys pitch +1` / `woys status` only send a few bytes over the control
+socket, and they are the commands a window-manager keybinding runs. If the packages imported
+`audio.engine` (numpy, onnxruntime and its CUDA/cuDNN preload) and `tui.app` (all of
+Textual) eagerly, every key press would cost ~0.5 s and ~200 MB.
 """
 
 from __future__ import annotations

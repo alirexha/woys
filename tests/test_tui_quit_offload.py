@@ -1,25 +1,16 @@
-"""offload the blocking teardown trio
+"""Offload the blocking teardown trio
 off Textual's event-loop thread.
 
-Pre-fix:
-- `action_toggle_engine` (sync) called `self.engine.stop()` directly.
-  `engine.stop()` can take up to ~10 s (engine thread join 2 s +
-  InferenceClient kill ladder 3.5 s + gc.collect + GPU clock-lock
-  revert subprocess.run timeout 4 s). The UI froze for the duration
-  -- the `set_interval` callback could not fire and the panel
-  showed a frozen "RUNNING" indicator.
-- `action_quit` (async, but synchronous body) called
-  `engine.stop()`, `_control.stop()` (~1.5 s join), and
-  `save_config()` (fsync) all synchronously on the event loop --
-  the same freeze applied during quit.
+`engine.stop()` can take up to ~10 s (engine thread join 2 s + InferenceClient kill ladder
+3.5 s + gc.collect + GPU clock-lock revert subprocess.run timeout 4 s), `_control.stop()`
+~1.5 s, and `save_config()` does an fsync. On the event loop that would freeze the UI with a
+stale "RUNNING" indicator.
 
-Post-fix:
-- `action_toggle_engine` spins a daemon worker thread, renders a
-  "stopping..." notification immediately, and lets the worker call
-  `notify("engine stopped")` via `call_from_thread` on completion.
-- `action_quit` uses `await asyncio.to_thread(...)` for each
-  teardown step. The event loop keeps ticking until the trio
-  finishes.
+- `action_toggle_engine` spins a daemon worker thread, renders a "stopping..." notification
+  immediately, and lets the worker call `notify("engine stopped")` via `call_from_thread` on
+  completion.
+- `action_quit` uses `await asyncio.to_thread(...)` for each teardown step. The event loop
+  keeps ticking until the trio finishes.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -40,10 +31,8 @@ if str(REPO / "src" / "server") not in sys.path:
 
 
 def test_action_toggle_engine_returns_immediately_when_engine_is_running() -> None:
-    """Bug-class test for the sync path. With the engine "running" and
-    `engine.stop()` mocked to sleep 500 ms (a fraction of the real-
-    world worst case), `action_toggle_engine` must return in well
-    under 100 ms. Pre-fix it would block for the full sleep."""
+    """With the engine "running" and `engine.stop()` mocked to sleep 500 ms (a fraction of
+    the real-world worst case), `action_toggle_engine` must return in well under 100 ms."""
     from tui.app import VCClientApp
     from tui.config import AppConfig
 
@@ -71,7 +60,7 @@ def test_action_toggle_engine_returns_immediately_when_engine_is_running() -> No
 
     assert elapsed < 0.1, (
         f"action_toggle_engine must return immediately (it's on the "
-        f"event-loop thread); pre-fix it would block for ~0.5 s. "
+        f"event-loop thread); otherwise it would block for ~0.5 s. "
         f"Got {elapsed:.3f}s"
     )
     # The worker thread is still doing the stop.
@@ -81,7 +70,7 @@ def test_action_toggle_engine_returns_immediately_when_engine_is_running() -> No
 
 
 def test_action_quit_uses_asyncio_to_thread() -> None:
-    """Bug-class test for the async path. `action_quit` is an async
+    """`action_quit` is an async
     method; each teardown call must `await asyncio.to_thread(...)`
     so the event loop keeps ticking. We exercise the coroutine
     directly and confirm a fake slow `engine.stop` does not block
@@ -145,15 +134,13 @@ def test_action_quit_uses_asyncio_to_thread() -> None:
     assert len(stop_calls) == 1
     assert len(control_stop_calls) == 1
     assert len(save_calls) == 1
-    # The event loop kept ticking through the 200ms engine.stop --
-    # at least 3 ticks (90ms+) should have fired during that window
-    # if asyncio.to_thread was used correctly. Pre-fix the synchronous
-    # body would have blocked the loop entirely; the ticker task
-    # would have been starved (0 or 1 ticks total).
+    # The event loop kept ticking through the 200ms engine.stop: at least 3 ticks (90ms+)
+    # should have fired during that window if asyncio.to_thread was used correctly. A
+    # blocked loop gives 0 or 1 ticks.
     assert len(ticks) >= 3, (
         f"event loop must keep ticking while action_quit awaits "
         f"asyncio.to_thread; got {len(ticks)} ticks during ~250ms "
-        f"of teardown. Pre-fix the synchronous body would freeze "
+        f"of teardown. A synchronous body would freeze "
         f"the loop and produce 0-1 ticks"
     )
 

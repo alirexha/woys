@@ -17,7 +17,7 @@ SRC_ROOT = PROJECT_ROOT / "src"
 SERVER_ROOT = PROJECT_ROOT / "src" / "server"
 FIXTURES_DIR = PROJECT_ROOT / "tests" / "fixtures"
 
-# upstream uses unprefixed imports (from voice_changer.X import Y); inject the
+# Upstream uses unprefixed imports (from voice_changer.X import Y); inject the
 # server dir on sys.path before any test collection so those imports resolve.
 # src/ itself goes on too so `import tui.config` resolves without leaning on
 # the editable install (which breaks the moment the project dir is renamed).
@@ -75,12 +75,9 @@ def fixtures_dir() -> Path:
 def _isolate_woys_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Hard-isolate the on-disk config and log for EVERY test.
 
-    Pre-fix, any test that called load_config()/save_config()/cli_profile_*
-    with no explicit path wrote the user's REAL ~/.config/woys/config.toml --
-    a bare save_config(AppConfig()) reset it to pristine defaults and wiped
-    every saved profile (happened 2026-05-15, -06-07, -06-14). Redirect the
-    module globals that load_config/save_config resolve at call time so no
-    test can reach the real file, even one that forgets to pass a tmp path.
+    Redirect the module globals that load_config/save_config resolve at call time, so no
+    test can reach the real ~/.config/woys/config.toml, even one that forgets to pass a tmp
+    path. A bare save_config(AppConfig()) on the real file would wipe every saved profile.
     """
     import tui.config as _cfg
 

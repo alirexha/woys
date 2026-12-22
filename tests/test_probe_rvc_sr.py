@@ -1,13 +1,9 @@
 """`_probe_rvc_output_sr` must not silently
 guess the RVC model's output sample rate.
 
-Pre-fix it returned 16 kHz on `except Exception` ("possibly chipmunk", the
-comment admitted) and treated an unrecognised sample count as raw Hz on
-the unknown-rate branch. Either guess pitch-shifts the whole session and
-poisons `_rvc_sr_cache`, with no `last_error` and no counter. CX2 corrected
-the mechanism: the realistic trigger is a transient GPU/cuDNN error on the
-cold first pass, where swallowing is most dangerous -- so the fix is to
-re-raise.
+Guessing a rate (e.g. 16 kHz) would pitch-shift the whole session and poison
+`_rvc_sr_cache`. The realistic trigger is a transient GPU/cuDNN error on the cold first
+pass, so the probe re-raises.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -57,9 +53,7 @@ def _engine_with_rvc(run_result: object) -> engine.RealtimeEngine:
 
 
 def test_probe_rvc_output_sr_raises_instead_of_returning_16k() -> None:
-    """A probe failure must raise -- not silently return 16 kHz. Pre-fix
-    the `except` returned 16000, so `pytest.raises` fails with DID NOT
-    RAISE."""
+    """A probe failure must raise, not silently return 16 kHz."""
     eng = _engine_with_rvc(RuntimeError("transient cuDNN error"))
     with pytest.raises(RuntimeError, match="probe"):
         eng._probe_rvc_output_sr()

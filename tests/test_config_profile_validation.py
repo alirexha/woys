@@ -1,9 +1,8 @@
 """Values inside `[profiles.*]` are validated on load, like top-level ones.
 
-Pre-fix only the top-level fields went through validate_field. A profile
-with `chunk_seconds = -1.0` or `f0_up_key = "high"` loaded silently and
-apply_profile copied it straight into the running config, where the
-engine and the TUI's `{pitch:+d}` formatting crashed on it.
+Fields inside a profile go through validate_field too. Otherwise a profile with
+`chunk_seconds = -1.0` or `f0_up_key = "high"` would load silently, and the engine and the
+TUI's `{pitch:+d}` formatting would crash on it.
 """
 
 from __future__ import annotations

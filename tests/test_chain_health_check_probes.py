@@ -1,10 +1,8 @@
 """`woys chain status --check` must fail when it cannot run its probes.
 
-The check is the ExecStartPost of woys-mic.service and woys-chain.service.
-It used to be fail-open: a failed `pactl get-default-sink` printed
-"default sink '(unknown)' ... OK", and a missing or failing pw-link
-printed "no ALSA leak links OK", so the unit went green without checking
-the two things it exists to check.
+The check is the ExecStartPost of woys-mic.service and woys-chain.service. It must fail when
+it could not look: a failed `pactl get-default-sink` or a missing or failing pw-link is not
+an "OK".
 """
 
 from __future__ import annotations

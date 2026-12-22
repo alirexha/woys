@@ -1,10 +1,9 @@
 """SOLAStream.search_window_clipped.
 
-The one-sided alignment search `[0, search]` can only delay the emit
-window. If real-world audio ever has its true alignment beyond `search`,
-`_best_offset` silently returns `best_idx == search` with a high
-correlation -- previously indistinguishable from a healthy near-edge
-alignment. F-31-05's counter splits those cases:
+The one-sided alignment search `[0, search]` can only delay the emit window. If real-world
+audio ever has its true alignment beyond `search`, `_best_offset` returns `best_idx ==
+search` with a high correlation, which looks like a healthy near-edge alignment. The counter
+splits those cases:
 
   * `fallback_count`        -- peak corr below threshold (silence /
                                de-correlated content); we used offset=0.

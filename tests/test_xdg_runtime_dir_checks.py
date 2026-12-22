@@ -1,11 +1,10 @@
 """`$XDG_RUNTIME_DIR/woys` gets the same ownership / mode checks as the
 `/tmp/woys-{uid}` fallback.
 
-The XDG branch used to accept whatever was already at that path. With an
-inherited or misconfigured XDG_RUNTIME_DIR (`sudo -E`, `su` without `-l`,
-a container env pointing into /tmp) a `woys/` dir owned by another uid
-with mode 0777, or a symlink, was used for the control socket and the
-instance lock. A relative XDG_RUNTIME_DIR resolved against the CWD.
+With an inherited or misconfigured XDG_RUNTIME_DIR (`sudo -E`, `su` without `-l`, a
+container env pointing into /tmp) the path can hold a `woys/` dir owned by another uid with
+mode 0777, or a symlink. Those must not be used for the control socket and the instance
+lock. A relative XDG_RUNTIME_DIR would resolve against the CWD.
 """
 
 from __future__ import annotations

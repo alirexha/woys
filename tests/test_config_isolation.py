@@ -1,12 +1,9 @@
 """A test run must NEVER touch the user's real ~/.config/woys/config.toml.
 
-Three real incidents wiped every saved profile (2026-05-15, 2026-06-07,
-2026-06-14) because the suite wrote the LIVE config: load_config/save_config
-baked CONFIG_FILE in as an import-time default arg, so monkeypatching it --
-the only isolation lever a test has -- silently did nothing, and conftest had
-no global guard. A bare save_config(AppConfig()) on the default path turned the
-live config into pristine defaults: blank model, no _user_overrides, zero
-profiles.
+The suite must never write the live config. If load_config/save_config baked CONFIG_FILE in
+as an import-time default arg, monkeypatching it (the only isolation lever a test has) would
+silently do nothing, and a bare save_config(AppConfig()) would turn the live config into
+pristine defaults: blank model, no _user_overrides, zero profiles.
 
 The fix has two halves, one test each, plus an end-to-end guard:
   1. load_config/save_config resolve CONFIG_FILE at CALL time (default None),

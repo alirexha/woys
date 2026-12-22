@@ -1,4 +1,4 @@
-"""v0.14.0 (area 17 / C009): single-instance flock tests."""
+"""Single-instance flock tests."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def test_acquire_creates_lock_file_with_pid(fake_runtime_dir: Path) -> None:
     with acquire_instance_lock() as lock_path:
         assert lock_path == fake_runtime_dir / "instance.lock"
         assert lock_path.exists()
-        # File is mode 0600 (hygiene per area 6).
+        # File is mode 0600.
         assert lock_path.stat().st_mode & 0o777 == 0o600
         # PID written inside.
         with open(lock_path) as fh:
@@ -49,10 +49,8 @@ def test_acquire_releases_on_exit(fake_runtime_dir: Path) -> None:
 
 
 def test_concurrent_acquire_raises_busy(fake_runtime_dir: Path) -> None:
-    """v0.14.0 (C009): the second concurrent acquire MUST raise
-    InstanceLockBusy. This is the regression test for the
-    "two concurrent woys instances corrupt the control socket"
-    bug class."""
+    """The second concurrent acquire MUST raise InstanceLockBusy: two woys instances would
+    corrupt the control socket."""
     cm1 = acquire_instance_lock()
     cm1.__enter__()
     try:
@@ -70,14 +68,11 @@ def test_run_tui_acquires_instance_lock(
     """`woys run` -- the TUI entry point --
     MUST acquire the single-instance lock.
 
-    Pre-fix the lock was wired only into `woys engine` (cmd_engine);
-    `run_tui` constructed and ran WoysApp unconditionally, so two
-    `woys run` instances both bound the control socket and wrote into
-    WoysSink (the reproduced double-converted-audio corruption).
+    Two `woys run` instances would both bind the control socket and write into WoysSink
+    (double-converted audio).
 
-    Regression test: with the lock already held, run_tui must return exit
-    code 2 *without* constructing WoysApp. On pre-fix code run_tui ignores
-    the held lock and reaches WoysApp(...), tripping the AssertionError.
+    With the lock already held, run_tui must return exit code 2 *without* constructing
+    WoysApp; the stub raises AssertionError if it is reached.
     """
     import tui.app as app_mod
     from tui.config import AppConfig
@@ -91,7 +86,7 @@ def test_run_tui_acquires_instance_lock(
         constructed.append(kwargs)
         raise AssertionError(
             "WoysApp was constructed even though the instance lock is held - "
-            "run_tui did not acquire the lock (F-merged-002 regression)"
+            "run_tui did not acquire the lock"
         )
 
     monkeypatch.setattr(app_mod, "WoysApp", _fake_woys_app)

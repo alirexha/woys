@@ -1,10 +1,8 @@
 """`woys info` must report the ONNX Runtime
 version and CUDA EP availability.
 
-Pre-fix `cmd_info` printed Python / PipeWire / GPU but never imported
-`onnxruntime` -- so a user whose CUDA EP silently fell back to CPU (the
-F-merged-001 P0) had no command that revealed it, despite `info` being the
-command literally named for runtime diagnostics.
+`woys info` is where a user finds out that the CUDA EP is not available, so it must import
+`onnxruntime` and show its providers.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -24,8 +22,7 @@ if str(REPO / "src" / "server") not in sys.path:
 
 
 def test_cmd_info_reports_onnxruntime_and_cuda_ep(capsys: pytest.CaptureFixture[str]) -> None:
-    """`woys info` output must name onnxruntime and the CUDA execution
-    provider. Pre-fix neither string appears (cmd_info never imported ORT)."""
+    """`woys info` output must name onnxruntime and the CUDA execution provider."""
     from woys.cli import cmd_info
 
     rc = cmd_info()
@@ -34,8 +31,7 @@ def test_cmd_info_reports_onnxruntime_and_cuda_ep(capsys: pytest.CaptureFixture[
     assert rc == 0
     assert "onnxruntime" in out.lower(), "woys info must report the ONNX Runtime version"
     assert "CUDAExecutionProvider" in out, (
-        "woys info must report CUDA EP availability -- the diagnostic half "
-        "of the F-merged-001 silent-CPU-fallback P0"
+        "woys info must report CUDA EP availability -- the diagnostic half of a silent CPU fallback"
     )
     # The active model line is the most common first-run failure surface.
     assert "rvc model" in out.lower()

@@ -1,22 +1,21 @@
-"""v0.5.0 - real-audio QA harness.
+"""Real-audio QA harness.
 
 Drives the *full* inference path with synthetic voiced input (multi-harmonic
 + vibrato so it has speech-like spectrum), captures per-voice output, and
 asserts:
 
   1. Output is non-empty and finite.
-  2. Output duration matches input duration in seconds (NOT scaled up 2-3x).
-     Catches the v0.4.x sample-rate bug regression.
+  2. Output duration matches input duration in seconds (NOT scaled up 2-3x), which catches
+     sample-rate bugs.
   3. Output has signal energy in the voice band (200-3000 Hz).
-  4. Different voices produce *different* outputs (cross-voice mel cosine
-     < 0.95). Catches "swap is cosmetic, audio doesn't change" regressions.
+  4. Different voices produce *different* outputs. Catches "swap is cosmetic, audio doesn't
+     change" regressions.
   5. Warm-state per-voice latency through the streaming path stays low.
 
-We use synthetic input rather than TTS because (a) espeak-ng isn't installed
-on this CachyOS box, (b) the plan's per-voice cosine-to-HF-reference metric
-is noisy (RVC remaps timbre, so output won't match the model's training
-clip), and (c) the engine test cares about audio-path correctness, not the
-input being recognizable English.
+We use synthetic input rather than TTS because (a) it needs no TTS program on the machine,
+(b) a cosine metric against the voice's own reference clip is noisy (RVC remaps timbre, so
+output won't match the model's training clip), and (c) the engine test cares about
+audio-path correctness, not the input being recognizable English.
 
 Marked `@pytest.mark.real_audio` and `@pytest.mark.slow` - runs in CI
 separately. Skipped when fewer than 2 voice models are installed.
@@ -143,7 +142,7 @@ def _run_voice_through_engine(
     concatenated output where each engine-chunk emit ended. Used by
     boundary-impulse / SNR tests to know where seams might live.
 
-    v0.5.1: chunk_seconds default 0.25 (matches the new EngineConfig default).
+    Chunk_seconds default 0.25 (matches the new EngineConfig default).
     """
     from audio.engine import EngineConfig, RealtimeEngine
 
@@ -189,11 +188,10 @@ def _run_voice_through_engine(
 @pytest.mark.gpu
 @pytest.mark.slow
 def test_each_voice_produces_correct_duration_and_voice_band_energy() -> None:
-    """v0.4.x bug: 8 of 9 character voices produced 2-3x speed-up output
-    because the engine resampled their native 40 kHz / 48 kHz output as if
-    it were 16 kHz. This test catches that by asserting output duration
-    matches input duration in seconds (modulo SOLA crossfade trim) AND that
-    the output sits in the voice band rather than being chipmunk-shifted."""
+    """If the engine resampled a voice's native 40 kHz / 48 kHz output as if it were 16 kHz,
+    the output would be sped up 2-3x. This test catches that by asserting output duration
+    matches input duration in seconds (modulo SOLA crossfade trim) AND that the output sits
+    in the voice band rather than being chipmunk-shifted."""
     voices = _all_voice_paths()
     if len(voices) < 1:
         pytest.skip("no voice models in library")
@@ -220,7 +218,7 @@ def test_each_voice_produces_correct_duration_and_voice_band_energy() -> None:
         if ratio < 0.10:
             failures.append(f"{vp.name}: voice-band energy ratio {ratio:.3f} < 0.10")
             continue
-        # Save the WAV so the user can listen if a regression appears.
+        # Save the WAV so you can listen if a regression appears.
         _save_wav(FIXTURE_DIR / f"{vp.stem}.wav", out, model_sr)
 
     assert not failures, "voice quality failures: " + "; ".join(failures)
@@ -230,19 +228,17 @@ def test_each_voice_produces_correct_duration_and_voice_band_energy() -> None:
 @pytest.mark.gpu
 @pytest.mark.slow
 def test_voices_produce_distinguishable_outputs() -> None:
-    """Two different voices fed the same input must produce mel signatures
-    that differ by at least 5%. Catches "swap is cosmetic" regressions
-    (the v0.4.0 bug we shipped).
+    """Two different voices fed the same input must produce mel signatures that differ.
+    Catches "swap is cosmetic" regressions.
 
-    We pick 3 voices from two sample-rate buckets:
-      vctk_p226_v2_40k (40 kHz), voice_a (40 kHz), voice_h (48 kHz)
-    so the test catches both audio-path bugs and same-rate same-voice issues.
-    (v0.6.2 dropped alfred_pennyworth + batman_troy_baker from the library.)
+    We pick 3 voices from two sample-rate buckets: vctk_p226_v2_40k (40 kHz), voice_b (40
+    kHz), voice_c (48 kHz) so the test catches both audio-path bugs and same-rate same-voice
+    issues.
     """
     voices = _all_voice_paths()
     if len(voices) < 2:
         pytest.skip("need ≥ 2 voices for distinguishability test")
-    candidates = ["vctk_p226_v2_40k", "voice_a", "voice_h"]
+    candidates = ["vctk_p226_v2_40k", "voice_b", "voice_c"]
     selected = [v for v in voices if v.stem in candidates][:4]
     if len(selected) < 2:
         # Fallback: pick first 2 voices alphabetically.
@@ -260,10 +256,9 @@ def test_voices_produce_distinguishable_outputs() -> None:
     pairs = [(a, b) for a in sigs for b in sigs if a < b]
     too_similar: list[str] = []
     similarities: list[str] = []
-    # Threshold 0.999: "literally identical samples" guard. RVC remaps voice
-    # timbre but the gross spectrum can stay similar across voices when fed
-    # the same synthetic input - that's expected, not a bug. Real review
-    # comes from the user listening to the saved WAVs.
+    # Threshold 0.999: "literally identical samples" guard. RVC remaps voice timbre but the
+    # gross spectrum can stay similar across voices when fed the same synthetic input;
+    # that's expected, not a bug. For a real comparison, listen to the saved WAVs.
     for a, b in pairs:
         cs = _cos_sim(sigs[a], sigs[b])
         similarities.append(f"{a}↔{b}: cos={cs:.4f}")
@@ -281,8 +276,8 @@ def test_voices_produce_distinguishable_outputs() -> None:
 @pytest.mark.gpu
 @pytest.mark.slow
 def test_warm_inference_under_60ms_per_voice() -> None:
-    """Brief Phase E latency gate: each voice's warm `avg_inference_ms`
-    must stay under 60 ms. Skips cold-start chunks (first 20%).
+    """Latency gate: each voice's warm `avg_inference_ms` must stay under 60 ms. Skips
+    cold-start chunks (first 20%).
 
     Note: this is the *standalone-streaming-call* time, which is the actual
     inference cost. The engine's `avg_total_ms` (chunk_seconds + io + infer)
@@ -307,12 +302,10 @@ def test_warm_inference_under_60ms_per_voice() -> None:
     assert not failures, "latency failures: " + "; ".join(failures)
 
 
-# ─── v0.5.1 artifact-detection harness ─────────────────────────────────────
+# ─── artifact-detection harness ─────────────────────────────────────
 #
-# These tests catch the audio-quality regressions that v0.5.0's gates missed.
-# Gross duration & cross-voice gates pass even when the audio sounds
-# scratchy because the gross spectrum looks fine. These tests measure
-# spectral artifacts directly:
+# Gross duration & cross-voice gates pass even when the audio sounds scratchy because the
+# gross spectrum looks fine. These tests measure spectral artifacts directly:
 #   - aliasing above the model's Nyquist (low-quality resampler tell)
 #   - wide-band noise floor below sustained-vowel SNR (tells "scratch")
 #   - chunk-boundary impulse spikes (tells "click between chunks")
@@ -357,10 +350,9 @@ def _short_time_rms(audio: np.ndarray, win: int) -> np.ndarray:
 @pytest.mark.gpu
 @pytest.mark.slow
 def test_no_aliasing_above_nyquist_per_voice() -> None:
-    """v0.5.1 regression test: with the linear resampler, content above the
-    model's native Nyquist folds back into the audible band. With soxr HQ,
-    the energy in (model_sr/2 ... sink_rate/2) of the upsampled output must
-    be ≥ 30 dB below the speech-band energy.
+    """With a linear resampler, content above the model's native Nyquist folds back into the
+    audible band. With soxr HQ, the energy in (model_sr/2 ... sink_rate/2) of the upsampled
+    output must be ≥ 30 dB below the speech-band energy.
 
     We compare energy in [200, 3000] Hz vs. [model_sr/2 + 200, sink_rate/2 - 200].
     For a 16k voice resampled to 48k, that's [200, 3000] vs [8200, 23800] -
@@ -377,8 +369,8 @@ def test_no_aliasing_above_nyquist_per_voice() -> None:
         out_native, model_sr, _, _ = _run_voice_through_engine(vp)
         if out_native.size == 0:
             continue
-        # Upsample to the sink rate the way the engine does, so we measure
-        # the same signal a Telegram listener would hear.
+        # Upsample to the sink rate the way the engine does, so we measure the same signal a
+        # listening app would get.
         from audio.engine import _resample
 
         out48 = _resample(out_native, model_sr, sink_rate)
@@ -394,8 +386,8 @@ def test_no_aliasing_above_nyquist_per_voice() -> None:
         alias_e = float(np.sum(spec[alias_mask] ** 2)) + 1e-12
         ratio_db = 10 * np.log10(alias_e / speech_e)
         detail.append(f"{vp.stem}: alias / speech = {ratio_db:+.1f} dB (model_sr={model_sr})")
-        # -30 dB: linear resampler hits ~-21 dB in the diagnostic; soxr HQ
-        # hits below -60 dB. -30 catches the linear regression with margin.
+        # -30 dB: a linear resampler hits ~-21 dB; soxr HQ hits below -60 dB. -30 catches a
+        # linear resampler with margin.
         if ratio_db > -30.0:
             failures.append(f"{vp.stem}: alias band {ratio_db:+.1f} dB > -30 dB")
     print("\n  alias-band-vs-speech-band per voice:")
@@ -411,15 +403,13 @@ def test_noise_floor_quiet_vs_active_per_voice() -> None:
     """Feed silence-speech-silence and assert the engine isn't catastrophically
     generating speech-level noise in silent regions.
 
-    Why the threshold is only 6 dB and not the plan's 25 dB: RVC is a
-    generative model. When fed pure silence it doesn't output silence -
-    it outputs whatever the model's prior thinks "no input" sounds like,
-    which is voice-dependent breath / hum / tonality. Measured baselines on
-    v0.5.1 show the prior alone spans 8 dB (voice_h) to 45 dB (voice_b)
-    with no engine artifacts. So this test catches the gross-failure mode
-    only ("silent regions sound as loud as speech"); the per-voice numbers
-    are printed for manual inspection. Real resampler-regression coverage
-    lives in `test_no_aliasing_above_nyquist_per_voice` and
+    Why the threshold is only 6 dB: RVC is a generative model. When fed pure silence it
+    doesn't output silence, it outputs whatever the model's prior thinks "no input" sounds
+    like, which is voice-dependent breath / hum / tonality. Measured baselines show the
+    prior alone spans 8 dB to 45 dB depending on the voice, with no engine artifacts. So
+    this test catches the gross-failure mode only ("silent regions sound as loud as
+    speech"); the per-voice numbers are printed for manual inspection. Real
+    resampler-regression coverage lives in `test_no_aliasing_above_nyquist_per_voice` and
     `test_no_chunk_boundary_impulses_per_voice`.
     """
     SNR_FLOOR_DB = 6.0

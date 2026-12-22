@@ -1,10 +1,9 @@
-"""v0.5.2 - pacat underrun + writer-jitter regression tests (Brief §4).
+"""Pacat underrun + writer-jitter regression tests.
 
-The user reported "برفک" (TV-static crackle) in v0.5.1 - Hypothesis E from
-the v0.5.1 retrospective: PulseAudio output buffer underruns. v0.5.2 fixes
-it with a higher --latency-msec, a writer-thread + bounded queue, a watchdog
-that respawns pacat, channel alignment with the null-sink, and an xrun
-counter parsed from `pacat -v` stderr.
+PulseAudio output buffer underruns are heard as a crackle like TV static. The engine avoids
+them with a higher --latency-msec, a writer-thread + bounded queue, a watchdog that respawns
+pacat, channel alignment with the null-sink, and an xrun counter parsed from `pacat -v`
+stderr.
 
 These tests assert the new health counters stay quiet across short, medium,
 and long synthetic-input runs. We monkey-patch sounddevice.InputStream to
@@ -117,9 +116,8 @@ def _patch_sd_input(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.pipewire
 @pytest.mark.slow
 def test_no_pacat_underruns_in_30s(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Brief §4.1 - engine runs 30 s with paced synthetic input, asserts
-    `xruns + queue_full_events == 0`. Either non-zero means the v0.5.2 fixes
-    regressed and the user's "برفک" comes back."""
+    """Engine runs 30 s with paced synthetic input, asserts `xruns + queue_full_events ==
+    0`. Either non-zero means the crackle is back."""
     from audio.engine import EngineConfig, RealtimeEngine
 
     voice = _ensure_test_prereqs()
@@ -157,20 +155,13 @@ def test_no_pacat_underruns_in_30s(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.pipewire
 @pytest.mark.slow
 def test_writer_jitter_under_20pct_of_chunk(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Brief §4.2 - std dev of inter-write intervals.
+    """Std dev of inter-write intervals.
 
-    The plan originally proposed a 5 % budget, on the assumption that
-    pacat tuning would also smooth chunk-to-chunk timing. With the
-    pw-cat backend (the actual fix) jitter no longer drives underruns,
-    and the residual variance comes from structural inference cost
-    (~30-100 ms per chunk depending on CUDA kernel selection), not from
-    the playback path. v0.7.0 - relaxed from 10 % to 20 % after measuring
-    that the realtime engine consistently produces 30-35 ms jitter at
-    chunk=0.25 on this hardware (tracking GIL contention with audio
-    threads, see LESSONS §19). Underrun absence is the primary check
-    (`test_no_pacat_underruns_in_30s`); jitter is a secondary regression
-    canary - 20 % flags outright stalls without flagging the
-    normal-but-bumpy CUDA + GIL cost.
+    The budget is 20 % of the chunk period. The residual variance comes from inference cost
+    (~30-100 ms per chunk depending on CUDA kernel selection), not from the playback path:
+    30-35 ms of jitter at chunk=0.25 is normal on an RTX 2070 Mobile. Underrun absence is
+    the primary check (`test_no_pacat_underruns_in_30s`); this one only flags outright
+    stalls.
     """
     from audio.engine import EngineConfig, RealtimeEngine
 
@@ -204,10 +195,9 @@ def test_writer_jitter_under_20pct_of_chunk(monkeypatch: pytest.MonkeyPatch) -> 
 @pytest.mark.pipewire
 @pytest.mark.slow
 def test_long_run_no_drift_no_restart(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Brief §4.3 - 5-minute run. Engine + pacat both alive at the end,
-    no watchdog restarts, `avg_total_ms` doesn't drift upward by >5 %.
-    Catches the "engine slowly leaks scheduling budget over time" failure
-    mode that wouldn't show up in 30 s."""
+    """5-minute run. Engine + pacat both alive at the end, no watchdog restarts,
+    `avg_total_ms` doesn't drift upward by >5 %. Catches the "engine slowly leaks scheduling
+    budget over time" failure mode that wouldn't show up in 30 s."""
     from audio.engine import EngineConfig, RealtimeEngine
 
     voice = _ensure_test_prereqs()
@@ -249,8 +239,8 @@ def test_long_run_no_drift_no_restart(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_to_sink_bytes_stereo_interleaves_mono() -> None:
-    """v0.5.2 - `_to_sink_bytes` with output_channels=2 must interleave
-    mono samples as L=R so the byte stream matches a true stereo float32le."""
+    """`_to_sink_bytes` with output_channels=2 must interleave mono samples as L=R so the
+    byte stream matches a true stereo float32le."""
     from audio.engine import EngineConfig, RealtimeEngine
 
     eng = RealtimeEngine(EngineConfig(output_channels=2))
@@ -301,7 +291,7 @@ def test_enqueue_chunk_bumps_queue_full_when_writer_stalled() -> None:
 
 def test_apply_thread_priority_on_invalid_core_logs_to_warnings() -> None:
     """Affinity failures must degrade to a warning, not an exception.
-    B28 / corr-009: warnings now go to `stats.priority_warnings` (a list),
+    Warnings now go to `stats.priority_warnings` (a list),
     not `stats.last_error` (which the inference-drop path would stomp)."""
     from audio.engine import EngineConfig, RealtimeEngine
 

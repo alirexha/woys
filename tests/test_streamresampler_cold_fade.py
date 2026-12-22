@@ -11,13 +11,11 @@ rate differs -- the cold-start blip lands inside live audio.
 N output samples, masking the filter-warmup transient. This file
 pins:
 
-  * Default `cold_fade_in_samples=0` reproduces the pre-fix output
-    bit-for-bit (no behavioural change for the engine-startup
-    constructor).
-  * A non-zero budget applies a monotonic-increasing ramp across the
-    first N output samples then leaves subsequent samples untouched.
-  * The ramp survives `flush()` (it counts against the same budget).
-  * Identity path (`src_rate == dst_rate`) honours the same contract.
+  * * Default `cold_fade_in_samples=0` applies no fade.
+  * * A non-zero budget applies a monotonic-increasing ramp across the first N output
+  *   samples then leaves subsequent samples untouched.
+  * * The ramp survives `flush()` (it counts against the same budget).
+  * * Identity path (`src_rate == dst_rate`) honours the same contract.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -112,10 +110,9 @@ def test_cold_fade_attenuates_leading_samples_monotonically() -> None:
 
 
 def test_cold_fade_identity_path_also_applies() -> None:
-    """The identity passthrough path (src_rate == dst_rate) must still
-    honour the cold-fade budget. The swap rebuild may construct a
-    same-rate stream when the SOLA flush finalized the previous soxr
-    stream (`v0.14.0 (C002)` path)."""
+    """The identity passthrough path (src_rate == dst_rate) must still honour the cold-fade
+    budget. The swap rebuild may construct a same-rate stream when the SOLA flush finalized
+    the previous soxr stream."""
     from audio.engine import _StreamResampler
 
     audio = np.ones(2000, dtype=np.float32)

@@ -1,8 +1,7 @@
 """`woys profile use` must not report success on an ERR reply.
 
-A running TUI that times out the PROFILE job, or answers with an
-internal error, used to fall through to the "unrecognized reply" branch,
-which printed "active profile -> X" and exited 0.
+A running TUI that times out the PROFILE job, or answers with an internal error, must not
+end in "active profile -> X" and exit 0.
 """
 
 from __future__ import annotations

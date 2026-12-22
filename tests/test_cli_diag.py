@@ -175,8 +175,7 @@ def test_diag_prints_each_warning_once(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The self-test polls every 0.5 s; a standing error used to be
-    re-printed on every poll."""
+    """The self-test polls every 0.5 s; a standing error is printed once, not on every poll."""
 
     def sticky_error(e: _FakeEngine) -> None:
         _healthy(e)

@@ -1,9 +1,8 @@
-"""A transient accept() error must not kill the control listener.
+"""A transient accept() error must not stop the control server.
 
-Pre-fix any OSError from accept() (EMFILE under fd pressure,
-ECONNABORTED) ended the listener loop without a log line. The socket
-file stayed, so every later `woys ...` call hung or was told the TUI
-wasn't running while it was.
+If an OSError from accept() (EMFILE under fd pressure, ECONNABORTED) ended the accept loop,
+the socket file would stay, and every later `woys ...` call would hang or be told the TUI
+isn't running while it is.
 """
 
 from __future__ import annotations

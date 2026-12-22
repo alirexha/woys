@@ -1,17 +1,11 @@
-"""remove process-wide env-var pickle consent.
+"""Remove process-wide env-var pickle consent.
 
-Pre-fix `_user_trusts_pickle` honored `WOYS_YES_I_TRUST_THE_PICKLE`
-from the environment. Set once in a shell rc, it auto-trusted
-EVERY `woys convert` -- including any future batch flow that
-iterates third-party `.pth` files. `weights_only=False` is genuine
-arbitrary-code-execution, so the silent expansion of "trust this
-file" to "trust every file forever" was an unacceptable consent
-regression.
+`weights_only=False` is genuine arbitrary-code-execution. An environment variable set once
+in a shell rc would trust EVERY later `woys convert`, so consent is per call.
 
-Post-fix the only consent path is the per-invocation `--yes-i-trust-
-the-pickle` CLI flag. The env var is NOT honored. Every unsafe load
-emits `[security] UNSAFE pickle load of <path>` to stderr so an
-audit can grep for it.
+The only consent path is the per-invocation `--yes-i-trust-the-pickle` CLI flag. Every
+unsafe load emits `[security] UNSAFE pickle load of <path>` to stderr so it can be found
+later.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -31,15 +25,13 @@ if str(REPO / "src" / "server") not in sys.path:
 
 
 def test_env_var_alone_does_not_grant_consent(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Bug-class test. With WOYS_YES_I_TRUST_THE_PICKLE=1 in the
-    environment AND `flag=False`, `_user_trusts_pickle` must return
-    False. Pre-fix the env var was honored alone -- a single shell-
-    rc export collapsed all per-file consent."""
+    """With WOYS_YES_I_TRUST_THE_PICKLE=1 in the environment AND `flag=False`,
+    `_user_trusts_pickle` must return False."""
     from woys.convert import _user_trusts_pickle
 
     monkeypatch.setenv("WOYS_YES_I_TRUST_THE_PICKLE", "1")
     assert _user_trusts_pickle(False) is False, (
-        "F-05-04: the env var must no longer expand 'trust this call' to "
+        "the env var must no longer expand 'trust this call' to "
         "'trust every call'; only the per-invocation flag counts"
     )
     monkeypatch.setenv("WOYS_YES_I_TRUST_THE_PICKLE", "yes")
@@ -93,9 +85,8 @@ def test_safe_torch_load_error_message_names_removed_env_var(
 def test_safe_torch_load_logs_security_line_on_unsafe_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Forensic pin. Every unsafe load (consent granted) must emit
-    `[security] UNSAFE pickle load of <path>` to stderr so an audit
-    can grep for it."""
+    """Every unsafe load (consent granted) must emit `[security] UNSAFE pickle load of
+    <path>` to stderr."""
     from woys import convert
 
     call_log: list[dict[str, object]] = []
@@ -134,6 +125,6 @@ def test_env_var_name_constant_marked_removed_in_source() -> None:
     assert "_TRUST_PICKLE_ENV_NAME_REMOVED" in text
     # No `os.environ.get(_TRUST_PICKLE_ENV` consent read.
     assert "os.environ.get(_TRUST_PICKLE_ENV" not in text, (
-        "the env var must NOT be consulted as a consent input; F-05-04"
+        "the env var must NOT be consulted as a consent input"
     )
     assert 'os.environ.get("WOYS_YES_I_TRUST_THE_PICKLE"' not in text

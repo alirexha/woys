@@ -1,8 +1,7 @@
 """TOGGLE must reply ERR when the engine fails to start.
 
-`woys toggle` exits 1 only on an ERR reply. The handler used to answer
-"OK toggled" no matter what happened, so `woys toggle && notify-send on`
-reported success for an engine that never started.
+`woys toggle` exits 1 only on an ERR reply, so the handler must not answer "OK toggled" for
+an engine that never started: `woys toggle && notify-send on` would report success.
 """
 
 from __future__ import annotations

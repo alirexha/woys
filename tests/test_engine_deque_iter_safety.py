@@ -1,26 +1,17 @@
-"""commit-040c: cross-thread deque iteration
-safety.
+"""Cross-thread deque iteration safety.
 
-Pre-fix the ~11 `_recent_X` rolling-window deques and
-`_writer_intervals_ms` on `EngineStats` were appended-to from one
-thread (engine worker / writer / GPU keepalive) and iterated from
-ANOTHER thread (TUI poll / `woys diag`) via the
-`recent_X_samples_ms()` / `writer_interval_samples_ms()` accessors.
+The ~11 `_recent_X` rolling-window deques and `_writer_intervals_ms` on `EngineStats` are
+appended-to from one thread (engine worker / writer / GPU keepalive) and iterated from
+ANOTHER thread (TUI poll / `woys diag`) via the `recent_X_samples_ms()` /
+`writer_interval_samples_ms()` accessors.
 
-`np.array(deque)` and `list(deque)` iterate, and Python's deque
-implementation raises `RuntimeError: deque mutated during iteration`
-if the underlying deque gains/loses items mid-iter. The reader
-thread silently dies on that exception; in the writer-jitter probe
-at `engine.py:3125` (pre-fix), the dying thread was the WRITER
-itself -- which means audio stops silently. The most serious of the
-three F-merged-017 sub-bugs (the review ranks it ahead of the lost-
-update class because the user only learns "audio stopped" via their
-ears).
+`np.array(deque)` and `list(deque)` iterate, and Python's deque implementation raises
+`RuntimeError: deque mutated during iteration` if the underlying deque gains/loses items
+mid-iter. The thread that hits it silently dies; if that is the writer, the audio stops.
 
-Post-fix every append and every iteration goes through the shared
-`stats._internal_lock` (= `engine._stats_lock`). These tests check
-that each snapshot accessor iterates its deque while holding that
-lock, plus a structural pin on the source.
+Every append and every iteration goes through the shared `stats._internal_lock` (=
+`engine._stats_lock`). These tests check that each snapshot accessor iterates its deque
+while holding that lock, plus a structural pin on the source.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -123,7 +114,7 @@ def test_eleven_snapshot_methods_use_internal_lock() -> None:
     """Structural pin: every `_recent_X` / `_writer_intervals_ms`
     rolling-window accessor must hold `_internal_lock`. A future
     refactor that adds a new accessor without the lock would
-    silently reintroduce the bug-class for that field."""
+    silently reintroduce the bug for that field."""
     import inspect
 
     from audio.engine import EngineStats
@@ -158,11 +149,10 @@ def test_eleven_snapshot_methods_use_internal_lock() -> None:
 
 
 def test_concurrent_appends_to_distinct_deques_dont_block_each_other() -> None:
-    """Sanity: the lock is one object (commit-040a's _stats_lock IS
-    commit-040c's _internal_lock) and serializes everything. Two
-    threads appending to DIFFERENT deques still serialize, which is
-    fine (the lock is held for microseconds), but verify there is
-    no deadlock or extreme contention."""
+    """Sanity: the lock is one object (_stats_lock IS _internal_lock) and serializes
+    everything. Two threads appending to DIFFERENT deques still serialize, which is fine
+    (the lock is held for microseconds), but verify there is no deadlock or extreme
+    contention."""
     from audio import engine
 
     eng = engine.RealtimeEngine(engine.EngineConfig())

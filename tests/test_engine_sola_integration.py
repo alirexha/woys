@@ -1,12 +1,12 @@
-"""Phase B integration tests - end-to-end SOLA in the engine.
+"""End-to-end SOLA in the engine.
 
 Two checks:
-  1. Sustained sine sweep through the full mic→model→sink pipeline (with
-     `_process_streaming_16k`) produces output without broadband impulses
-     at chunk boundaries. Clicks would show up as spikes in the high-frequency
-     bands of an FFT taken at suspected boundary positions.
-  2. Live engine measurement at chunk_seconds=0.1 with SOLA on: warm-state
-     `avg_total_ms` < 120 ms (the v0.2.0 brief target).
+1. Sustained sine sweep through the full mic→model→sink pipeline (with
+   `_process_streaming_16k`) produces output without broadband impulses at chunk boundaries.
+   Clicks would show up as spikes in the high-frequency bands of an FFT taken at suspected
+   boundary positions.
+2. Live engine measurement at chunk_seconds=0.1 with SOLA on: warm-state `avg_total_ms` <
+   120 ms.
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ def test_streaming_no_click_artifacts_with_sola() -> None:
     chunk_n = sr // 10  # 100 ms
 
     def run(sola_on: bool) -> np.ndarray:
-        # v0.8.0 - opt out of subprocess inference; this test calls
+        # Opt out of subprocess inference; this test calls
         # `_ensure_sessions` + `_process_streaming_16k` directly,
         # which only works in the legacy in-process path.
         eng = RealtimeEngine(
@@ -91,7 +91,7 @@ def test_streaming_no_click_artifacts_with_sola() -> None:
 @pytest.mark.pipewire
 @pytest.mark.slow
 def test_engine_warm_avg_total_under_120ms_at_chunk_100ms() -> None:
-    """Live engine measurement - the headline v0.2.0 latency target."""
+    """Live engine latency measurement."""
     from audio.engine import EngineConfig, RealtimeEngine
     from audio.pipewire import VirtualMic, get_state
 
@@ -112,8 +112,6 @@ def test_engine_warm_avg_total_under_120ms_at_chunk_100ms() -> None:
         chunks = eng.stats.chunks_processed
         print(f"\n  warm e2e at chunk=0.1, SOLA on: avg_total_ms={avg_total:.2f}, chunks={chunks}")
         assert eng.stats.last_error is None, eng.stats.last_error
-        assert avg_total < 120.0, (
-            f"avg_total {avg_total:.2f} ms exceeds v0.2.0 brief target of 120 ms"
-        )
+        assert avg_total < 120.0, f"avg_total {avg_total:.2f} ms exceeds the target of 120 ms"
     finally:
         eng.stop()
