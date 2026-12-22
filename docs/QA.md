@@ -26,9 +26,10 @@ woys run --autostart
 ```
 
 - [ ] TUI displays `RUNNING` after the cold-start chunks finish
-- [ ] `avg total e2e` settles around 640 ms within 5 seconds (per
-      ADR 0013 — the 80 ms target is retired; the v0.12.4
-      listener-validated optimum is ~640 ms, operating budget ≤700 ms)
+- [ ] `avg per chunk` settles below the chunk length (`chunk_seconds` × 1000)
+      within 5 seconds. It counts the work per chunk, not the whole delay.
+      The delay from mic to output is ~640 ms, operating budget ≤700 ms
+      (ADR 0013; the 80 ms target is retired)
 - [ ] Input level meter responds when you speak
 
 In a *second* terminal:

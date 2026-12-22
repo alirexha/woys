@@ -30,6 +30,16 @@ def test_render_lat_green_when_clean() -> None:
     assert "[green]" in text and "[red]" not in text
 
 
+def test_render_lat_names_the_time_per_chunk() -> None:
+    """The number is the work per chunk. It must not read like the whole delay."""
+    from tui.app import LatencyPanel
+
+    text = LatencyPanel().render_lat(48.6, 44.9, 100)
+
+    assert "avg per chunk" in text and "48.6 ms" in text
+    assert "e2e" not in text
+
+
 @pytest.mark.asyncio
 async def test_refresh_shows_player_underruns(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

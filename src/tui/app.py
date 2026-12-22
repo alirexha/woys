@@ -275,7 +275,7 @@ class StatusPanel(Static):
 
 
 class LatencyPanel(Static):
-    """Mid latency block: avg total, avg inference, v0.5.2 audio-health row."""
+    """Mid latency block: avg work per chunk, avg inference, v0.5.2 audio-health row."""
 
     DEFAULT_CSS = """
     LatencyPanel { padding: 1 2; border: round $accent; height: 8; }
@@ -298,7 +298,7 @@ class LatencyPanel(Static):
         # backend; the default native-pw helper reports `underruns`.
         xrun_color = "red" if xruns or underruns or queue_full else "green"
         return (
-            f"avg total e2e : [bold]{total_ms:6.1f} ms[/]\n"
+            f"avg per chunk : [bold]{total_ms:6.1f} ms[/]\n"
             f"avg inference : {inf_ms:6.1f} ms\n"
             f"chunks done   : {chunks}\n"
             f"audio health  : "
