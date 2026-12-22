@@ -16,6 +16,7 @@ import contextlib
 import sys
 import threading
 import time
+import types
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +46,9 @@ def test_run_loop_sets_crashed_on_unhandled_exception(
     raises AttributeError; the headless loop had no crash signal to read.
     """
     eng = engine.RealtimeEngine(engine.EngineConfig())
+    # `_run_loop` imports sounddevice first, and the import itself fails on a
+    # machine with no sound server (PortAudio 19.7 with its PulseAudio backend).
+    monkeypatch.setitem(sys.modules, "sounddevice", types.ModuleType("sounddevice"))
 
     def _boom() -> object:
         raise RuntimeError("pacat blew up")
