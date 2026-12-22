@@ -7,7 +7,7 @@ timed out, the thread references were dropped, and the writer spun hot
 on a `None` queue for the rest of the session. A TUI restart then added
 a second writer and watchdog racing for the new session's queue.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

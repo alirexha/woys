@@ -17,7 +17,7 @@ until a `\\n` byte or a configured MAX cap. The MAX caps return clear
 error states ("ERR command too long" server-side; "...(truncated)"
 suffix client-side) so the failure mode is visible instead of silent.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

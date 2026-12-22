@@ -14,7 +14,7 @@ The engine isn't started in any of these tests - the methods are exercised
 on a constructed-but-not-started `RealtimeEngine` instance with
 config.gpu_clock_lock_enabled toggled per test.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

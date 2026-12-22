@@ -14,7 +14,7 @@ The fix carries the last-voiced f0 and its age in frames across calls.
 The next call uses the carry as a synthetic anchor when the in-window
 `last_valid` is -1, bridging the leading-edge unvoiced run.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

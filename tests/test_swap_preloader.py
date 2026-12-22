@@ -15,7 +15,7 @@ dedicated thread). The preloader calls `_rvc_pool.get_or_create`
 itself; by the time the worker reaches its swap, the cache is
 warm and the worker's `get_or_create` is a ~10 ms cache hit.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

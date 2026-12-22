@@ -4,7 +4,7 @@ two argument lists the engine sends: `-lgc <floor>,<ceiling>` and `-rgc`.
 A `-lgc *` wildcard also matches spaces, so it let any program running as
 the user pass extra nvidia-smi options as root without a password.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

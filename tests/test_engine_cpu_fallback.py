@@ -13,7 +13,7 @@ These tests stub `ort.InferenceSession` so they need no GPU and no model
 files -- they pin the *decision* `_make_session` makes about a CPU-bound
 session, which is the bug class.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

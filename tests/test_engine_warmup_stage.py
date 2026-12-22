@@ -16,7 +16,7 @@ heavy work and updates `stats.warmup_stage` at each documented
 step. Preamble failures land async via `stats.crashed=True` +
 `record_error(...)`.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

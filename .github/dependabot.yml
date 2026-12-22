@@ -1,0 +1,23 @@
+version: 2
+
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # uv.lock only. The upper bounds in pyproject.toml (torch, onnxruntime-gpu,
+  # numpy) are deliberate, so a bot must not raise them.
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 1
+    versioning-strategy: "lockfile-only"
+    groups:
+      python:
+        patterns: ["*"]

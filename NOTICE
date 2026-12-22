@@ -1,388 +1,123 @@
-woys — file-by-file provenance and license boundary
-==============================================================
+woys: where the code comes from
+===============================
 
-This NOTICE file establishes the legal boundary between two bodies of code
-in this repository, for audit purposes (commercialization due diligence,
-legal review, future rights transfer).
+All source code in this repository is under the MIT License. It has two
+origins, each with its own copyright notice:
 
-Two licenses apply:
+  1. Original work       Copyright (c) 2026 alirexha
+                         License text: ./LICENSE
+  2. Upstream code       Copyright (c) 2022 Wataru Okada and the other
+     in src/server/      authors listed in ./src/server/LICENSE
+                         License text: ./src/server/LICENSE
 
-  (A) ORIGINAL WORK         — Copyright (c) 2026 alirexha.
-                              All Rights Reserved. Governed by ./LICENSE.
-  (B) UPSTREAM-DERIVED      — Copyright (c) 2022 wataru-okada and contributors.
-                              MIT License. The full MIT text and every
-                              upstream copyright block are reproduced
-                              verbatim in ./src/server/LICENSE.
-
-Whenever a file in (B) is modified inside this repository, the modifications
-remain MIT-licensed; the modifications are not "incorporated into" (A).
-However, the *combination* (this whole repository) cannot be redistributed
-under MIT alone — (A) is more restrictive — and cannot be redistributed
-without preserving (B)'s MIT notices and copyright.
-
-If a future entity wishes to release this repository under a single license,
-the (B) portions must be either (1) replaced with original implementations,
-(2) re-licensed by the upstream author w-okada (or kept under MIT), or
-(3) preserved with attribution under MIT in a separate distribution unit.
+If you redistribute woys, keep both license files. MIT asks for nothing
+more. The voice models are not part of this repository and are not covered
+by either file; see "Model weights" below.
 
 
 ----------------------------------------------------------------------
-ORIGINAL WORK — Copyright 2026 alirexha, All Rights Reserved
+Upstream code: src/server/
 ----------------------------------------------------------------------
 
-Policy: every file under the directories below — except where explicitly
-noted as upstream-derived in the next section — is original work and
-covered by ./LICENSE (All Rights Reserved). The explicit enumeration is
-maintained for legal-audit purposes.
+src/server/ is a trimmed copy of the server/ tree of
+w-okada/voice-changer (https://github.com/w-okada/voice-changer). These
+files come from it, unmodified:
 
-Source code (Python) — all *.py under src/{woys,audio,tui}/:
-  src/woys/__init__.py
-  src/woys/chain.py
-  src/woys/cli.py
-  src/woys/convert.py
-  src/woys/fp16_convert.py
-  src/woys/instance_lock.py
-  src/woys/logsetup.py
-  src/woys/models.py
-  src/woys/profiles.py
-  src/woys/tray.py
-  src/woys/vcprofile.py
-  src/woys/xdg.py
-  src/audio/__init__.py
-  src/audio/engine.py
-  src/audio/engine_config.py
-  src/audio/engine_stats.py
-  src/audio/gpu_tuning.py
-  src/audio/inference.py
-  src/audio/inference_client.py
-  src/audio/inference_worker.py
-  src/audio/model_swap.py
-  src/audio/pipewire.py
-  src/audio/pitch.py
-  src/audio/playback.py
-  src/audio/priority.py
-  src/audio/resample.py
-  src/audio/sessions.py
-  src/audio/sola.py
-  src/tui/__init__.py
-  src/tui/app.py
-  src/tui/config.py
-  src/tui/control.py
+  src/server/const.py
+  src/server/data/ModelSlot.py
+  src/server/requirements.txt
+  src/server/voice_changer/RVC/deviceManager/DeviceManager.py
+  src/server/voice_changer/RVC/inferencer/models.py
+  src/server/voice_changer/RVC/inferencer/rvc_models/infer_pack/attentions.py
+  src/server/voice_changer/RVC/inferencer/rvc_models/infer_pack/commons.py
+  src/server/voice_changer/RVC/inferencer/rvc_models/infer_pack/models.py
+  src/server/voice_changer/RVC/inferencer/rvc_models/infer_pack/modules.py
+  src/server/voice_changer/RVC/inferencer/rvc_models/infer_pack/transforms.py
+  src/server/voice_changer/RVC/inferencer/rvc_models/readme.txt
+  src/server/voice_changer/RVC/onnxExporter/SynthesizerTrnMs256NSFsid_ONNX.py
+  src/server/voice_changer/RVC/onnxExporter/SynthesizerTrnMs256NSFsid_nono_ONNX.py
+  src/server/voice_changer/RVC/onnxExporter/SynthesizerTrnMs768NSFsid_ONNX.py
+  src/server/voice_changer/RVC/onnxExporter/SynthesizerTrnMs768NSFsid_nono_ONNX.py
+  src/server/voice_changer/RVC/onnxExporter/SynthesizerTrnMsNSFsidNono_webui_ONNX.py
+  src/server/voice_changer/RVC/onnxExporter/SynthesizerTrnMsNSFsid_webui_ONNX.py
+  src/server/voice_changer/RVC/onnxExporter/export2onnx.py
+  src/server/voice_changer/VoiceChangerParamsManager.py
+  src/server/voice_changer/utils/VoiceChangerParams.py
 
-Tests — all tests/test_*.py and tests/conftest.py:
-  tests/conftest.py
-  tests/test_audio_pipewire.py
-  tests/test_audio_pipewire_teardown.py
-  tests/test_chain.py
-  tests/test_chain_disable_systemctl.py
-  tests/test_chain_health_check_probes.py
-  tests/test_chain_pactl_wrapper.py
-  tests/test_chain_status_exit.py
-  tests/test_chain_unit_path_xdg.py
-  tests/test_chain_unload_errors.py
-  tests/test_cli_diag.py
-  tests/test_cli_error_history.py
-  tests/test_cli_info.py
-  tests/test_cli_info_providers.py
-  tests/test_cli_log_setup_failure.py
-  tests/test_cli_missing_file_hint.py
-  tests/test_cli_missing_model.py
-  tests/test_cli_pw_setup_args.py
-  tests/test_cli_run_monitor_flag.py
-  tests/test_cli_socket_exit_codes.py
-  tests/test_cli_traceback_guard.py
-  tests/test_config_dir_mode.py
-  tests/test_config_dir_xdg.py
-  tests/test_config_isolation.py
-  tests/test_config_load_failed_no_clobber.py
-  tests/test_config_managed_keys.py
-  tests/test_config_nonfinite.py
-  tests/test_config_profile_validation.py
-  tests/test_config_save_tmp.py
-  tests/test_config_user_overrides.py
-  tests/test_config_validation.py
-  tests/test_control_accept_errors.py
-  tests/test_control_client_errors.py
-  tests/test_control_client_paths.py
-  tests/test_control_concurrent_handlers.py
-  tests/test_control_framing.py
-  tests/test_control_handler_broad_except.py
-  tests/test_control_job_errors.py
-  tests/test_control_peer_uid.py
-  tests/test_control_pitch.py
-  tests/test_control_protocol_version.py
-  tests/test_control_quit_no_deadlock.py
-  tests/test_control_read_deadline.py
-  tests/test_control_slow_dump.py
-  tests/test_control_toggle_reply.py
-  tests/test_convert.py
-  tests/test_convert_fp16_gate.py
-  tests/test_convert_import_hint.py
-  tests/test_convert_no_cwd_litter.py
-  tests/test_convert_probe_metadata.py
-  tests/test_convert_vendored_tmp_dir.py
-  tests/test_docs_sudoers_rule.py
-  tests/test_download_weights.py
-  tests/test_engine_cfg_update_queue.py
-  tests/test_engine_config_drift.py
-  tests/test_engine_cpu_fallback.py
-  tests/test_engine_crash.py
-  tests/test_engine_crash_teardown.py
-  tests/test_engine_deque_iter_safety.py
-  tests/test_engine_error_history.py
-  tests/test_engine_inference.py
-  tests/test_engine_lifecycle_lock.py
-  tests/test_engine_restart_after_crash.py
-  tests/test_engine_routing.py
-  tests/test_engine_self_stop.py
-  tests/test_engine_signal_handler.py
-  tests/test_engine_signal_offthread_stop.py
-  tests/test_engine_sola_integration.py
-  tests/test_engine_stats_lock.py
-  tests/test_engine_stats_reset.py
-  tests/test_engine_swap_failure.py
-  tests/test_engine_swap_queue.py
-  tests/test_engine_warmup_stage.py
-  tests/test_engine_worker_errors.py
-  tests/test_environment.py
-  tests/test_fp16_convert_atomic.py
-  tests/test_gpu_anti_jitter.py
-  tests/test_index_free.py
-  tests/test_install_sh.py
-  tests/test_instance_lock.py
-  tests/test_interpolate_voiced_gaps_pitch_carry.py
-  tests/test_logsetup.py
-  tests/test_logsetup_isolation.py
-  tests/test_migrate_to_woys.py
-  tests/test_model_swap.py
-  tests/test_models_download_foundation_names.py
-  tests/test_models_library.py
-  tests/test_models_use_sends_path.py
-  tests/test_monitor_write_errors.py
-  tests/test_monitor_writer_decoupling.py
-  tests/test_pacat_health.py
-  tests/test_package_lazy_imports.py
-  tests/test_pickle_consent_env_var_removed.py
-  tests/test_probe_rvc_sr.py
-  tests/test_profiles.py
-  tests/test_profiles_config_lock_mode.py
-  tests/test_profiles_name_validation.py
-  tests/test_profiles_use_err_reply.py
-  tests/test_quit_overlay_and_swap_error.py
-  tests/test_release_version_drift.py
-  tests/test_smoke_rvc_onnx.py
-  tests/test_sola.py
-  tests/test_sola_best_offset_vectorised.py
-  tests/test_sola_equal_power_fallback.py
-  tests/test_sola_search_clipped.py
-  tests/test_stream_resampler.py
-  tests/test_streamresampler_cold_fade.py
-  tests/test_swap_preloader.py
-  tests/test_tray_imports.py
-  tests/test_tui_config.py
-  tests/test_tui_control.py
-  tests/test_tui_health_underruns.py
-  tests/test_tui_help_close_key.py
-  tests/test_tui_markup_names.py
-  tests/test_tui_missing_model.py
-  tests/test_tui_on_mount.py
-  tests/test_tui_profiles_disk_sync.py
-  tests/test_tui_quit_blocks_restart.py
-  tests/test_tui_quit_offload.py
-  tests/test_tui_refresh.py
-  tests/test_tui_session_flags.py
-  tests/test_tui_swap_indicator.py
-  tests/test_uninstall_sh.py
-  tests/test_ux_onboarding.py
-  tests/test_v068_polish.py
-  tests/test_v070_migration.py
-  tests/test_vcprofile.py
-  tests/test_vcprofile_import_safety.py
-  tests/test_voice_quality.py
-  tests/test_xdg_runtime_dir.py
-  tests/test_xdg_runtime_dir_checks.py
-  tests/fixtures/                     (test inputs synthesized by scripts/)
+The infer_pack/ files reached upstream from
+RVC-Project/Retrieval-based-Voice-Conversion-WebUI (the commit is named in
+rvc_models/readme.txt); its copyright notice is in src/server/LICENSE.
 
-Scripts — all *.py and *.sh under scripts/:
-  scripts/bench_engine_runtime.py
-  scripts/bench_inference.py
-  scripts/bench_iobinding.py
-  scripts/bench_loopback.py
-  scripts/bench_streaming.py
-  scripts/benchmark_compare.py
-  scripts/benchmark_probe.py
-  scripts/check_version_drift.sh
-  scripts/cuts_per_min_check.py
-  scripts/download_weights.py
-  scripts/gen_sweep_fixture.py
-  scripts/make_test_wav.py
-  scripts/migrate_to_woys.py
-  scripts/probe_writer_jitter.py
-  scripts/profile_engine.py
-  scripts/release.py
-  scripts/smoke_rvc_onnx.py
-  scripts/sola_ab_harness.py
-  scripts/sweep_latency.py
-
-Native helpers (C):
-  bin/woys-pw-out.c                   (native PipeWire output client; v0.9.0+)
-  bin/Makefile
-
-Packaging:
-  install.sh
-  uninstall.sh
-  pkg/woys-mic.service
-
-Configuration & metadata:
-  pyproject.toml
-  requirements.txt
-  uv.lock
-  .python-version
-  .gitignore
-  .gitleaksignore
-  .github/workflows/ci.yml
-  .github/ISSUE_TEMPLATE/bug_report.yml
-
-Documentation (original) — all *.md under docs/, plus top-level prose:
-  README.md
-  CHANGELOG.md
-  old notes
-  SECURITY.md
-  NOTICE                              (this file)
-  LICENSE                             (the All Rights Reserved license)
-  docs/05-perf.md
-  docs/22-gpu-clock-lock.md
-  docs/23-rnnoise-chain.md
-  docs/decisions/                     (architectural decision records)
-  docs/CS2-SETUP.md
-  docs/DISCORD-SETUP.md
-  docs/INSTALL.md
-  docs/MODELS.md
-  docs/QA.md
-  docs/TROUBLESHOOTING.md
+src/server/LICENSE holds the upstream MIT text with every upstream
+copyright notice. src/server/NOTICE describes how the tree was trimmed.
+Most upstream files carry no copyright header of their own, so keep these
+two files next to the code.
 
 
 ----------------------------------------------------------------------
-UPSTREAM-DERIVED — Copyright 2022 wataru-okada et al., MIT License
+Original work: everything else
 ----------------------------------------------------------------------
 
-Read-only mirror of the upstream repository (unmodified):
-  upstream/                 — pristine git clone of w-okada/voice-changer,
-                              kept locally for reference. It is a nested git
-                              repository and is NOT tracked in this repo, so
-                              it is absent from a fresh clone. The MIT license
-                              text it carries is reproduced verbatim in the
-                              tracked file src/server/LICENSE (DO NOT MODIFY).
+Every file outside src/server/ is original work by alirexha: src/woys/,
+src/audio/, src/tui/, bin/, pkg/, scripts/, tests/, docs/, install.sh,
+uninstall.sh, the build and CI configuration, and the top-level documents.
 
-Vendored and *trimmed* from upstream (modifications are MIT, attribution
-required if redistributed):
-  src/server/               — entire subtree
-  src/server/LICENSE        — MIT license text + all upstream copyright
-                              blocks, carried with the vendored subtree
-  src/server/NOTICE         — description of the trimmed subtree
+Two of these files follow the behavior of upstream code without copying it:
 
-The src/server/ directory was created by:
-  1. Copying upstream/server/ into src/server/.
-  2. Deleting non-RVC engine subdirectories: Beatrice/, DDSP_SVC/,
-     DiffusionSVC/, EasyVC/, LLVC/, MMVCv13/, MMVCv15/, SoVitsSvc40/.
-  3. Deleting the V1 VoiceChanger.py.
-  4. Removing the rmvpe model from DiffusionSVC and re-homing it under
-     RVC/pitchExtractor/rmvpe/ (see commit history).
-  5. Surgical removal of Mac/Windows code paths (WASAPI, _MEIPASS,
-     native-client launchers, etc.).
-  6. Pruning of dead engine references in const.py, ModelSlot.py,
-     VoiceChangerManager.py, VoiceChangerV2.py, SampleDownloader.py.
-  7. Deleting the 89 files no woys entry point imports (checked with an
-     import graph from src/{woys,audio,tui}, scripts/ and tests/). Only
-     the `woys convert` export path and its imports remain; see
-     src/server/NOTICE.
-
-The trimming changes are detailed in CHANGELOG.md under "Phase 1 — Lean Core".
-Individual upstream files inside src/server/ do not all carry per-file
-copyright headers. To satisfy the MIT notice requirement, the full MIT
-license text and every upstream copyright block are carried in
-src/server/LICENSE, with src/server/NOTICE describing the subtree. Any
-per-file copyright header present in an upstream file is left intact.
+  src/audio/sola.py      follows the SOLA crossfade contract of upstream's
+                         VoiceChangerV2.py, which credits yxlllc/DDSP-SVC
+                         and RVC-Project for the algorithm
+  src/woys/convert.py    reads RVC checkpoint metadata by the same rules
+                         as upstream, then calls the exporter in src/server/
 
 
 ----------------------------------------------------------------------
-DEPENDENCIES (third-party Python packages, not redistributed in source)
+Dependencies (installed by install.sh, not in this repository)
 ----------------------------------------------------------------------
 
-Pinned in requirements.txt; installed at runtime by install.sh into a venv.
-Each carries its own license. Notable:
+Each package has its own license. The main ones:
 
-  torch                               BSD-3
+  torch                               BSD-3-Clause
   onnxruntime-gpu                     MIT
   onnx                                Apache-2.0
   onnxconverter-common                MIT
   onnxsim                             MIT AND (Apache-2.0 OR BSD-2-Clause)
   textual, rich                       MIT
-  numpy                               BSD-3
-  soxr (python-soxr)                  LGPL-2.1+
+  numpy                               BSD-3-Clause
+  soxr (python-soxr)                  LGPL-2.1-or-later
   sounddevice                         MIT
   tomli-w                             MIT
   huggingface_hub                     Apache-2.0
+  pystray (optional, tray icon)       LGPL-3.0
+  pillow (optional, tray icon)        MIT-CMU
 
-If this repository is redistributed in a form that includes its dependencies
-(e.g. a compiled binary, a Docker image), each dependency's license terms
-must be respected and notices preserved.
-
-
-----------------------------------------------------------------------
-MODEL WEIGHTS (NOT in this repository)
-----------------------------------------------------------------------
-
-This repository does NOT bundle voice-conversion model weights. Foundation
-weights downloaded by scripts/download_weights.py at install time:
-
-  rmvpe_wrapped.onnx                   huggingface.co/wok000/weights_gpl
-                                       (rmvpe/rmvpe_20231006.onnx) — same
-                                       GPL-3.0 repo as contentvec; the note
-                                       below applies to it too.
-  contentvec-f.onnx                    huggingface.co/wok000/weights_gpl —
-                                       distributed under GPL-3.0 (the
-                                       upstream repo name explicitly
-                                       declares this). See the note
-                                       below.
-  amitaro_v2_16k.onnx                  huggingface.co/wok000/vcclient_model
-                                       (sample voice for smoke testing)
-
-(Older versions also downloaded `hubert_base.pt` for the fairseq embedder
-fallback. The fairseq path was removed in v0.8.0; the embedder is now
-ONNX contentvec exclusively, and `hubert_base.pt` is no longer fetched.)
-
-An earlier wording above
-characterized `contentvec-f.onnx` as merely "upstream-licensed; see
-that repo." That was an understatement: the upstream
-repo name `wok000/weights_gpl` explicitly declares the GPL-3.0
-licensing posture. The correct, explicit statement:
-
-  * `contentvec-f.onnx` and `rmvpe_wrapped.onnx` are distributed under
-    **GPL-3.0** (per the upstream `weights_gpl` repo's own naming).
-  * woys **never redistributes** this weight; `scripts/
-    download_weights.py` fetches it directly from Hugging Face
-    into the user's local cache. The user retains the GPL-3.0
-    obligations against whoever distributed it to them
-    (Hugging Face).
-  * Any FUTURE woys distribution that *bundles* this file (an
-    install artifact, a Docker image, a Flatpak, etc.) MUST
-    respect GPL-3.0 (source-availability, no proprietary linking
-    of the bundled work, etc.). The current repo's All-Rights-
-    Reserved license for original work does NOT extend to a
-    bundled GPL-3.0 weight. The same holds for rmvpe_wrapped.onnx.
-
-The same explicit-GPL-3.0 statement is mirrored in `docs/MODELS.md`
-so a maintainer or downstream packager sees the obligation in
-both legal and user-facing surfaces.
-
-End-users who add their own RVC voice models are responsible for the
-licensing of those weights. This repository's license does not grant any
-rights to the models or to the voices they synthesize.
+If you ship woys together with its dependencies (a container image, a
+compiled binary), their license terms apply to that package too.
 
 
 ----------------------------------------------------------------------
-QUESTIONS
+Model weights (not in this repository, not covered by the MIT License)
 ----------------------------------------------------------------------
 
-For licensing inquiries, contact: alirexha@users.noreply.github.com
+scripts/download_weights.py fetches three files from Hugging Face to the
+user's own machine. woys does not redistribute them.
+
+  contentvec-f.onnx      huggingface.co/wok000/weights_gpl
+  rmvpe_wrapped.onnx     huggingface.co/wok000/weights_gpl
+                         (rmvpe/rmvpe_20231006.onnx)
+                         GPL-3.0, as declared on that repository's model
+                         card. Anyone who bundles these files with woys
+                         must meet the GPL-3.0 terms for them.
+
+  amitaro_v2_16k.onnx    huggingface.co/wok000/vcclient_model
+                         (rvc_v2_alpha/amitaro16k/)
+                         Sample voice with its own terms of use, in
+                         terms_of_use.txt next to the file (in Japanese).
+                         They limit the model to use in VCClient, and they
+                         require you to say openly that your voice was
+                         converted to the voice of Amitaro. More rules:
+                         https://amitaro.net/voice/voice_rule/
+
+If you add your own RVC voices, their licenses are your responsibility.
+The MIT License of this repository gives no rights to any model or to the
+voice it imitates.

@@ -8,7 +8,7 @@ silently failed because the TUI wasn't running. The Unix socket exists
 explicitly for WM-shortcut scripting; an exit code that lies about
 success is a silent-failure on the tool's primary scripting contract.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

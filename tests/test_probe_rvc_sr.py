@@ -9,7 +9,7 @@ the mechanism: the realistic trigger is a transient GPU/cuDNN error on the
 cold first pass, where swallowing is most dangerous -- so the fix is to
 re-raise.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

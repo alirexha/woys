@@ -1,8 +1,7 @@
 # Security policy
 
-woys is a personal project, shipped under `All Rights Reserved` and
-maintained best-effort. This file documents how to report a security
-issue without exposing it publicly first.
+woys is maintained on a best-effort basis. This file explains how to report
+a security issue without making it public first.
 
 ## Supported versions
 
@@ -11,9 +10,11 @@ backports; upgrade to latest before reporting.
 
 ## Reporting a vulnerability
 
-Email **alirexha@users.noreply.github.com**. Please do **not** open an issue on the
-GitHub tracker for security findings — that makes the report public
-before there's a chance to remediate.
+Use GitHub's private report form: open the
+[Security tab](https://github.com/alirexha/woys/security) and choose
+**Report a vulnerability**. Only the maintainer sees the report. Please do
+**not** open a normal issue for a security finding, because that makes it
+public before there is a fix.
 
 What helps:
 
@@ -27,14 +28,12 @@ What helps:
 Best-effort acknowledgement within **7 days**. This is a single-
 maintainer alpha; longer turnaround during busy stretches or
 hardware-gated investigations is possible. If you don't hear back in
-14 days, a polite follow-up to the same address is welcome.
+14 days, a polite follow-up in the same report is welcome.
 
 ## What this project doesn't offer
 
-- **No PGP key / signed channel.** Plain email is the only path. If
-  you need encryption, host the encrypted blob as a private Gist and
-  link it in your email — most pragmatic option for a project at
-  this scale.
+- **No PGP key / signed channel.** The private report form on GitHub is the
+  only path.
 - **No bug bounty.** Acknowledgement and credit in the relevant
   `CHANGELOG.md` entry is the extent of recognition the project can
   offer.

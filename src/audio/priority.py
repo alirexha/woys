@@ -11,7 +11,7 @@ both call `try_set_realtime_priority`. Engine reports failures via
 `stats.priority_warnings` (B28); child reports via the child→parent
 RESP_ERROR channel.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

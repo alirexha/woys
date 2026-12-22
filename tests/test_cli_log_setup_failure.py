@@ -5,7 +5,7 @@ so a read-only home or a file sitting where `$XDG_STATE_HOME/woys` should
 be made every command -- `woys info` included -- die with a raw
 PermissionError / FileExistsError traceback.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

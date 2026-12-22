@@ -8,7 +8,7 @@ search=64), the SOLA crossfade window has shifted in a way the user
 will hear -- it's a behavioural regression, not just a perf
 regression. The parity test is the null-listener guarantee.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

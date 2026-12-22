@@ -6,7 +6,7 @@ None`), so a stale config.toml or an unmounted drive silently turned the
 user's voice into the stock one. An empty rvc_model still means "use the
 default".
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

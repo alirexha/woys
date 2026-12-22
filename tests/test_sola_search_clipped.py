@@ -18,7 +18,7 @@ Both counters are surfaced as `EngineStats.sola_fallback_count` /
 "RVC bias is purely toward late emission" assumption that motivates
 the one-sided contract.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

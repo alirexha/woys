@@ -17,7 +17,7 @@ Post-fix the same `_FIELD_VALIDATORS` table gates both surfaces:
 - `load_config` (user-owned TOML): warn-to-stderr + reset to default.
 - `vcprofile.import_profile` (untrusted artifact): raise ValueError.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

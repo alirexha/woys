@@ -39,7 +39,7 @@
  * Build: gcc -O2 -Wall -Wextra -o woys-pw-out woys-pw-out.c \
  *            $(pkg-config --cflags --libs libpipewire-0.3)
  *
- * Original work — Copyright (c) 2026 alirexha, All Rights Reserved.
+ * Copyright (c) 2026 alirexha. MIT License, see LICENSE.
  */
 
 #define _POSIX_C_SOURCE 200809L

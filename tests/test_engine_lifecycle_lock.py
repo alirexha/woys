@@ -19,7 +19,7 @@ Post-fix one `_lifecycle_lock` held across the WHOLE body of both
 methods serializes them; the `_stopped` flag short-circuits a redundant
 `stop()` so resources are released exactly once.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

@@ -7,7 +7,7 @@ Two surfaces:
   * `tui.app.WoysApp._start_engine()` catches `engine.start()` failures and
     surfaces them via `notify()` + `stats.last_error` instead of crashing.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

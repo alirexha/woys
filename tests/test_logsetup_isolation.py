@@ -6,7 +6,7 @@ Without isolation every CLI test appended fake startup lines and fake
 "operational error" records to the developer's real
 `~/.local/state/woys/woys.log` -- the file they read for post-mortems.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

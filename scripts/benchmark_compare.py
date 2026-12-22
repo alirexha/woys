@@ -25,7 +25,7 @@ run. Versions that fail at import / build / cold-start have
 every measured field. The HTML report renders these as "N/A — <reason>"
 rather than fabricating a value.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

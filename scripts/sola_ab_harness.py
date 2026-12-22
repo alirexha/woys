@@ -25,7 +25,7 @@ mono float-friendly WAV at any rate; the harness resamples to
 SOLAConfig.rate (default 16 kHz) before running. The output is at
 the same rate; resample to your sink rate to play.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

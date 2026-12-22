@@ -4,7 +4,7 @@
 PipeWire, no models): the fake's `start()` sets whatever stats the case
 needs, and `stop()` clears what the real stop() clears.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

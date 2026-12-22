@@ -6,7 +6,7 @@ that hit dropped chunks, a playback-helper respawn or a config fallback
 and then recovered ended with an empty `last_error` and no trace of what
 went wrong. The bounded ring behind `recent_errors()` keeps them.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

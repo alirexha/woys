@@ -1,48 +1,48 @@
 # woys
 
-Linux-native real-time voice changer. RVC-only, ONNX Runtime CUDA,
-PipeWire-native, terminal-controlled. Tested on CachyOS + RTX 2070;
-should work on any modern Linux with PipeWire + an NVIDIA GPU.
+woys changes your voice in real time on Linux: it converts your microphone
+with an RVC voice model on your NVIDIA GPU, and apps like Discord see the
+result as a normal microphone.
 
-> **Honest disclaimer.** This is a personal project. I built it for my
-> own daily use; you're welcome to try it, but response time on issues
-> is best-effort. The codebase has been through two thorough review
-> passes (the most recent being v0.15.0, 213 findings, 80 fix commits);
-> see `CHANGELOG.md` for exactly what's been tested and what hasn't.
-> Original work is **All Rights Reserved** (see `LICENSE`); the
-> `src/server/` subtree carries MIT (see `src/server/LICENSE` and
-> `NOTICE`).
+![The woys terminal interface while the engine runs: status, model, pitch, latency, audio health and input level](docs/images/tui.png)
 
-## Hardware requirements
+*The terminal interface. The numbers in this picture are sample data, not a
+measurement. The "avg total e2e" row counts processing time per chunk, not the
+whole delay from mic to output, which is ~640 ms (see Status below).*
 
-- **GPU:** NVIDIA RTX 2070 or better. The engine has been measured
-  on an RTX 2070 Mobile + i7-10750H.
-  CUDA support is **required** — there's no CPU fallback (an honest
-  hard-fail since v0.15.0; pre-v0.15.0 falling back to CPU silently
-  was a P0 audit finding).
+Support is best effort. Bug reports and pull requests are welcome; see
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## What you need
+
+- **GPU:** NVIDIA RTX 2070 or better. CUDA support is **required**; there is
+  no CPU fallback. The engine has been measured on an RTX 2070 Mobile +
+  i7-10750H.
+- **VRAM:** ~1.35 GiB measured with the foundation models + the sample
+  voice loaded (foundation models dominate; one RVC voice is ~150 MB of
+  that). See `docs/05-perf.md`.
 - **System RAM:** measured engine RSS peaks at ~1.5 GB with the
   foundation models + one RVC voice loaded. 8 GB total system RAM
   is comfortable for the engine alongside Discord / a game / a
   browser; 16 GB is generous. Below 4 GB free is not tested.
-- **VRAM:** ~1.35 GiB measured with the foundation models + the sample
-  voice loaded (foundation models dominate; one RVC voice is ~150 MB of
-  that). See `docs/05-perf.md`.
 - **OS / audio:** Linux + PipeWire. PipeWire 1.2+ tested; PulseAudio
   / bare-ALSA are not supported (the engine speaks to PipeWire
-  directly via `pw-cat` and `pactl`). The original development
-  target was CachyOS; other recent distros with PipeWire should work
-  but are unverified.
+  directly via `pw-cat` and `pactl`). Tested on CachyOS; other recent
+  distros with PipeWire should work but are unverified.
+- **Build tools:** `uv`, `gcc`, `make`, `pkg-config` and the PipeWire
+  headers. `docs/INSTALL.md` has the package names.
 - **Disk:** ~1 GB for the foundation weights + sample voice (more
-  if you bring your own RVC voices, typically 60-150 MB each).
+  if you bring your own RVC voices, typically 60-150 MB each), plus
+  ~3.5 GB for the Python environment.
 - **Internet:** required on first install to download the foundation
   weights (~700 MB total) and the sample voice (~64 MB).
 
-## Quick Start
+## Install
 
 Two tiers. Tier 1 is the "did it work?" path; Tier 2 is where you
 swap in your own voices once Tier 1 produces sound.
 
-### Tier 1 — install and hear your voice converted (5-10 minutes)
+### Tier 1: install and hear your voice converted
 
 ```bash
 git clone https://github.com/alirexha/woys.git
@@ -52,18 +52,17 @@ woys run --autostart          # starts the engine + TUI; press `m` to monitor yo
 ```
 
 That's it. Speak into your default mic; press `m` inside the TUI to
-hear the converted output through your speakers (otherwise you need
-an app like Discord pointed at the new `woys-mic` source to hear it
-— see `docs/DISCORD-SETUP.md`).
+hear the converted output through your speakers. Without that, you need
+an app like Discord pointed at the new `woys-mic` source to hear it;
+see `docs/DISCORD-SETUP.md`.
 
 The `./install.sh` step is the slow one: it downloads ~700 MB of
 foundation weights (`contentvec-f.onnx`, `rmvpe_wrapped.onnx`) and
 a 64 MB sample voice (`amitaro_v2_16k.onnx`) from HuggingFace, then
 creates a Python venv and installs the engine. Plan for 5-15
-minutes depending on your internet; the foundation download is the
-load-bearing leg.
+minutes depending on your internet connection.
 
-### Tier 2 — add more voices
+### Tier 2: add more voices
 
 The default install gives you ONE sample voice. To add more,
 download an RVC ONNX repo from HuggingFace and switch to it:
@@ -94,8 +93,10 @@ on a decent connection.
 
 - **Start here:** [`wok000/vcclient_model`](https://huggingface.co/wok000/vcclient_model)
   — the same repo `./install.sh` pulls the sample voice from.
-  Multiple known-licensed sample voices. Safe pick to verify your
-  setup works with multiple models.
+  Multiple sample voices, good for checking that your setup works with
+  more than one model. Most of them have a terms file next to
+  the model; read it first (the default voice's terms limit it to
+  VCClient). See `docs/MODELS.md`.
 - **Browse more:** [`huggingface.co/models?other=rvc`](https://huggingface.co/models?other=rvc)
   — search for "rvc" or "voice changer"; many community voice
   models live here.
@@ -236,26 +237,16 @@ and the original [voice-changer](https://github.com/w-okada/voice-changer)
 project. Any code within `src/server/` that descends from upstream remains
 under the original MIT license (full text in `src/server/LICENSE`), as
 does the local `upstream/` reference clone some development checkouts
-keep (it is not tracked in this repository). All original work in `src/woys/`,
-`src/audio/`, `src/tui/`, `tests/`, `scripts/`, `pkg/`, and `docs/` is the
-proprietary work of alirexha.
+keep (it is not tracked in this repository). Everything outside
+`src/server/` is original work by alirexha.
 
 ## License
 
-This repository contains code under **two distinct licenses**:
+[MIT](LICENSE). The upstream code in `src/server/` is also MIT, with its own
+copyright notices in [`src/server/LICENSE`](src/server/LICENSE).
+[`NOTICE`](NOTICE) lists which files come from upstream.
 
-| Path                                          | License                  | Source            |
-|-----------------------------------------------|--------------------------|-------------------|
-| `upstream/` (local reference clone, untracked; absent from a fresh clone) | MIT | w-okada/voice-changer |
-| `src/server/` (vendored, trimmed)             | MIT (derivative)         | w-okada/voice-changer |
-| `src/{woys,audio,tui}/`             | **All Rights Reserved**  | alirexha  |
-| `tests/`, `scripts/`, `pkg/`, `docs/`, `*.sh` | **All Rights Reserved**  | alirexha  |
-| Top-level configuration & metadata            | **All Rights Reserved**  | alirexha  |
-
-Original-work files are governed by `LICENSE` at the repo root (proprietary,
-all rights reserved). Upstream-derived files are MIT-licensed; the full MIT
-text ships in `src/server/LICENSE`. See `NOTICE` for the file-by-file audit
-trail.
-
-No license is granted to copy, modify, distribute, or sublicense the
-original work without prior written permission from the copyright holder.
+The license covers the code, not the voice models. The models that
+`./install.sh` downloads have their own terms: GPL-3.0 for the foundation
+weights, and separate terms of use for the sample voice. See
+[`docs/MODELS.md`](docs/MODELS.md).

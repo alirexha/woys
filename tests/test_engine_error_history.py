@@ -18,7 +18,7 @@ error()` under `_stats_lock`. `last_error` stays as a
 back-compat mirror of the newest entry. `recent_errors(n)` returns
 the latest N entries for `woys diag` / TUI consumption.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

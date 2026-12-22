@@ -26,7 +26,7 @@ an inherited or misconfigured XDG_RUNTIME_DIR (`sudo -E`, `su` without
 `-l`, a container env pointing into /tmp) can point at a directory
 another user controls.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

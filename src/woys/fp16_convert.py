@@ -15,7 +15,7 @@ Quality notes (validated on this CachyOS / RTX 2070 host):
     `--include-contentvec` flag emits the file but the engine still loads
     fp32 unless the user explicitly points `contentvec_model` at it.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

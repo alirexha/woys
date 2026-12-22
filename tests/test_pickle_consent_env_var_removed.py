@@ -13,7 +13,7 @@ the-pickle` CLI flag. The env var is NOT honored. Every unsafe load
 emits `[security] UNSAFE pickle load of <path>` to stderr so an
 audit can grep for it.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

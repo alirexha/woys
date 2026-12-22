@@ -17,7 +17,7 @@ that waits on `req.completion` now checks `req.error` and routes a
 failure to `engine.record_error()` so `_refresh_stats` emits the
 usual error toast + StatusPanel banner.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

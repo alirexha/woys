@@ -5,7 +5,7 @@
 ready" and exited 0 without applying anything. Nonsense values (`--rate
 0`) also went straight to pactl.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

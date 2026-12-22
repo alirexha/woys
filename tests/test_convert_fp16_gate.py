@@ -18,7 +18,7 @@ sessions that return prepared output arrays. The slow / GPU
 integration test (real .pth -> real .onnx) lives in test_convert.py
 and stays gated behind `gpu+slow` markers.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations
