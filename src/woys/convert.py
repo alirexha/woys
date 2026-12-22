@@ -425,16 +425,18 @@ def convert_pth_to_onnx(
 
     def _export_with_opset(*args: Any, **kwargs: Any) -> Any:
         kwargs.setdefault("opset_version", opset)
+        # Since torch 2.9 the default is the new exporter, which needs onnxscript and
+        # writes a different graph. The engine is tuned on the output of this one.
+        kwargs.setdefault("dynamo", False)
         return original_export(*args, **kwargs)
 
     # The pickle gate in _safe_torch_load gates
     # _probe_pth_metadata, but upstream's _export2onnx (line 61 in
     # src/server/voice_changer/RVC/onnxExporter/export2onnx.py) calls
     # torch.load(input_model, map_location="cpu") with NO weights_only
-    # arg. On torch < 2.6 the default is weights_only=False, which
-    # executes arbitrary pickle code on import (CVE class). Without this
-    # patch, woys probed the file safely, asked for consent, then loaded
-    # it unsafely anyway during the export step.
+    # arg. Since torch 2.6 the default is weights_only=True, so without this
+    # patch a file the user gave consent for would still fail to load in the
+    # export step. The gate also keeps the safe load first on any torch.
     #
     # We monkey-patch torch.load for the duration of _export2onnx with
     # the same `_safe_torch_load`-style gate. Trust state is determined

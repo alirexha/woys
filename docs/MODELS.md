@@ -110,6 +110,7 @@ Flags:
 - `-o /custom/output.onnx` — pick the output path (default: alongside input)
 - `--opset 17` — ONNX opset (default 17, matches the engine)
 - `--fp16` — half-precision export. RVC v2 models only; v1 quality often degrades
+  (runs on the GPU; needs a GTX 16 or RTX 20 series card or newer)
 
 The subcommand probes the `.pth` automatically: detects v1 vs v2,
 embedding channels, sample rate, f0 vs nono variant. If the file isn't a
