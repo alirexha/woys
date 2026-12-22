@@ -55,7 +55,8 @@ p226 is one of the voices trained with RMVPE pitch, the pitch detector woys uses
 A `.pth` has to be converted once. The engine needs torch, onnx and onnxsim for
 `woys convert` anyway, so the installer already has what it takes. The pinned
 hash is that of the `.pth`: the bytes of the ONNX file depend on the versions
-that export it.
+that export it. A `.pth` is a pickle, but this one loads with torch's safe loader
+(`weights_only=True`), so nothing in the file can run code.
 
 An update must not break a working setup. Nothing is deleted, a config that names
 the old voice keeps it, and `default_rvc_model()` falls back to the old file when
