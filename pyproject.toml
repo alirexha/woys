@@ -10,7 +10,7 @@ license = "MIT"
 license-files = ["LICENSE", "NOTICE", "src/server/LICENSE", "src/server/NOTICE"]
 readme = "README.md"
 # ONNX Runtime 1.22 ships cp311/cp312/cp313 wheels. Held below 3.13 because
-# torch 2.5.x doesn't ship 3.13 wheels yet.
+# nobody has tested woys on a newer Python.
 requires-python = ">=3.11,<3.13"
 keywords = ["voice-changer", "rvc", "onnx", "pipewire", "linux", "woys"]
 classifiers = [
@@ -24,11 +24,12 @@ classifiers = [
 dependencies = [
     # ML / inference
     "numpy>=1.26,<2.2",
-    # Before raising the upper bound, re-check `_gated_torch_load`'s keyword-only
-    # assumption (src/woys/convert.py) and `export2onnx.py:61`'s call signature
-    # against `torch.load`'s defaults: `weights_only` flipped to True in torch 2.6,
-    # and the consent gate relies on the old default.
-    "torch>=2.4,<2.6",
+    # Below 2.11: woys has no other source for the CUDA 12 and cuDNN 9 libraries that
+    # onnxruntime-gpu loads (`ort.preload_dlls()`) than the nvidia-*-cu12 packages torch
+    # pulls in. From 2.11 on, the default Linux wheel brings CUDA 13 instead and the
+    # engine would find no GPU. Raise this only together with an onnxruntime-gpu that is
+    # built for the same CUDA version.
+    "torch>=2.10,<2.11",
     "onnxruntime-gpu>=1.20,<1.23",
     "onnxsim>=0.4.36",
     # The engine's stream resampler (`_StreamResampler`). requirements.txt keeps the

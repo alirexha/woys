@@ -4,7 +4,13 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-22 - updated packages
+
 - The README has a short clip to listen to: a voice before and after woys.
+- Dependencies updated to versions with security fixes, among them torch 2.10.0
+  and onnx 1.24.0. Run `./install.sh` again to get them; it downloads several GB.
+- `woys convert --fp16` no longer runs on GTX 900 and GTX 10 series cards, which
+  the new torch does not support. Plain `woys convert` works without a GPU.
 
 ## [0.17.0] - 2026-12-22 - open source, with a free sample voice
 
