@@ -123,7 +123,7 @@ on a decent connection.
 convert` exports it to `.onnx` for use with this engine. See
 `docs/MODELS.md`.
 
-## Status (v0.17.0)
+## Status (v0.17.1)
 
 woys works for daily use on the machine it was made on: a laptop with an RTX
 2070 Mobile and an i7-10750H. Other hardware has not been measured.
