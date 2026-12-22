@@ -7,7 +7,7 @@ worked because cli.py inserted the right path first. This test runs
 in a FRESH subprocess (no cli.main side effects) to confirm the path
 resolution stands on its own.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

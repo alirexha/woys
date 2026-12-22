@@ -4,7 +4,7 @@ These guard the corr-001 class of bug: the engine defaults to a foundation
 file the installer doesn't fetch. The test asserts every model the engine
 loads at startup is also produced by `download_weights.WEIGHTS`.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

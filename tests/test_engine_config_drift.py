@@ -16,7 +16,7 @@ source of truth. These tests pin the contract:
 If you add a user-visible EngineConfig field, add it to
 `USER_VISIBLE_ENGINE_FIELDS` and these tests pass automatically.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

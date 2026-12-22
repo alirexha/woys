@@ -9,7 +9,7 @@ averages / drop counters mixed two sessions.
 What must survive a restart: the error history, and the GPU clock-lock
 state (a lock whose revert failed is recovered on the next start).
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

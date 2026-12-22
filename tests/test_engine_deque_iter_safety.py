@@ -22,7 +22,7 @@ Post-fix every append and every iteration goes through the shared
 that each snapshot accessor iterates its deque while holding that
 lock, plus a structural pin on the source.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

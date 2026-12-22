@@ -37,7 +37,7 @@ Why these defaults: 50 ms crossfade @ 16 kHz = 800 samples. That's 5 pitch
 periods at 100 Hz (low male voice) - enough to mask seams without smearing
 phonemes.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

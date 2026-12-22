@@ -14,7 +14,7 @@ which was false. The fix:
     migration-rewrite with a stderr warning so a read-only home does
     not eat the user's data on subsequent loads.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

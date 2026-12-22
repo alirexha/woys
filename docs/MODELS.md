@@ -17,7 +17,7 @@ All weights cache under:
 |---------------------------|-----------------------------------------------------|-------|
 | `contentvec-f.onnx`       | Content encoder (extracts speaker-agnostic feats)   | 360 MB |
 | `rmvpe_wrapped.onnx`      | Pitch (f0) detector — RVC's preferred              | 345 MB |
-| `amitaro_v2_16k.onnx`     | Sample RVC voice (publicly licensed)               | 64 MB |
+| `amitaro_v2_16k.onnx`     | Sample RVC voice (has its own terms, see below)    | 64 MB |
 | `<your-voice>.onnx`       | Whatever voice models you drop in here              | varies |
 
 > Old versions of woys also kept `hubert_base.pt` (~180 MB) for the
@@ -25,20 +25,23 @@ All weights cache under:
 > contentvec; `hubert_base.pt` is no longer needed and is no longer
 > downloaded.
 
-**License callout (, commit-060):**
-- `contentvec-f.onnx` and `rmvpe_wrapped.onnx` are distributed under
-  **GPL-3.0** -- both come from the upstream Hugging Face repo
-  `wok000/weights_gpl` (`content-vec/contentvec-f.onnx` and
-  `rmvpe/rmvpe_20231006.onnx`), which declares this in its name.
-  woys NEVER redistributes these weights; `scripts/download_weights.py`
-  fetches them directly from Hugging Face into the user's local cache.
-- If you build a custom artifact that BUNDLES these weights (Docker
-  image, Flatpak, install tarball, etc.), you must respect GPL-3.0
-  (source-availability obligations, no proprietary linking against the
-  bundled work). The repo's All-Rights-Reserved license for woys'
-  original work does NOT cover a bundled GPL weight.
-- `amitaro_v2_16k.onnx` is the sample voice; check its source repo
-  for the specific terms.
+**Licenses of these files.** The MIT License of woys covers its code, not the
+models. woys never redistributes them: `scripts/download_weights.py` fetches
+them from Hugging Face to your own machine.
+
+- `contentvec-f.onnx` and `rmvpe_wrapped.onnx` are under **GPL-3.0**. Both
+  come from [`wok000/weights_gpl`](https://huggingface.co/wok000/weights_gpl)
+  (`content-vec/contentvec-f.onnx` and `rmvpe/rmvpe_20231006.onnx`), and its
+  model card declares that license. If you build something that BUNDLES these
+  files (a Docker image, a Flatpak, an install tarball), you must meet the
+  GPL-3.0 terms for them.
+- `amitaro_v2_16k.onnx`, the sample voice, has its own
+  [terms of use](https://huggingface.co/wok000/vcclient_model/blob/main/rvc_v2_alpha/amitaro16k/terms_of_use.txt)
+  (in Japanese). They limit the model to use in VCClient, the program woys was
+  forked from. They also require you to say openly that your voice was converted
+  to Amitaro's, and they rule out sensitive content. woys downloads this voice
+  for the first test only; read the terms before you use it for anything else.
+  The voice owner's own rules: <https://amitaro.net/voice/voice_rule/>.
 
 ## Finding RVC models
 

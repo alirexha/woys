@@ -10,7 +10,7 @@ bad file, and any later request drained in the same batch was stranded.
 Post-fix the failure lands on `req.error` + `record_error`, the old voice
 keeps playing, and the rest of the batch is applied.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

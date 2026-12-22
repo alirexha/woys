@@ -8,7 +8,7 @@ So any widget-render hiccup silently swallowed engine errors, and the bare
 `pass` ran forever with no log and no counter -- a silent-fallback in the
 observability surface itself.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

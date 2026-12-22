@@ -6,7 +6,7 @@ checks that pin the orderings the audit fixed, and `_run_install` runs the
 real script in a sandbox HOME with stub uv / pactl / nvidia-smi /
 systemctl / gcc / make on a PATH that holds nothing else.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

@@ -9,7 +9,7 @@ Pre-fix uninstall.sh removed the venv before tearing down the chain, so
 already gone) and an enabled woys-chain.service was left pointing at a
 deleted binary — re-firing failed on every login until manual cleanup.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

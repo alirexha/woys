@@ -7,7 +7,7 @@ showed a green RUNNING status on a setup with no `woys-mic` device. Bare
 `woys` passes `autostart=True`, so this was the *default* invocation: a
 clean contract violation on the product's core function.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

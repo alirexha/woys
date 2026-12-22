@@ -23,7 +23,7 @@ the `--yes-i-trust-the-pickle` flag before falling back; there is no
 environment-variable equivalent. Only consent for files you trust - RVC
 checkpoints shared on Discord / unknown forks are an RCE vector.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

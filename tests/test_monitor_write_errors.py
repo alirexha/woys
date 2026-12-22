@@ -6,7 +6,7 @@ failures went through `record_error`. When the monitor device went away
 (a Bluetooth headset disconnecting) every write failed silently and the
 self-monitor just went quiet with nothing in the error log.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

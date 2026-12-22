@@ -8,8 +8,9 @@ name = "woys"
 # `src/woys/__init__.py` then running `python scripts/release.py`.
 dynamic = ["version"]
 description = "Linux-native real-time voice changer. RVC-only on ONNX Runtime CUDA, PipeWire-native, terminal-controlled."
-authors = [{ name = "alirexha", email = "alirexha@users.noreply.github.com" }]
-license = { file = "LICENSE" }
+authors = [{ name = "alirexha" }]
+license = "MIT"
+license-files = ["LICENSE", "NOTICE", "src/server/LICENSE", "src/server/NOTICE"]
 readme = "README.md"
 # v0.14.0 (area 14 / C230): bumped <3.12 -> <3.13. fairseq was the
 # constraint that pinned to 3.11; it was removed in v0.8.0. ONNX
@@ -18,12 +19,10 @@ readme = "README.md"
 requires-python = ">=3.11,<3.13"
 keywords = ["voice-changer", "rvc", "onnx", "pipewire", "linux", "woys"]
 classifiers = [
-    "License :: Other/Proprietary License",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Topic :: Multimedia :: Sound/Audio :: Speech",
-    "Private :: Do Not Upload",
 ]
 # Runtime deps are exactly what src/woys, src/audio, src/tui and the
 # vendored `woys convert` export path (src/server/) import. An import-graph
@@ -91,7 +90,8 @@ tray = ["pystray>=0.19", "pillow>=10"]
 woys = "woys.cli:main"
 
 [build-system]
-requires = ["hatchling>=1.25"]
+# 1.27 is the first hatchling with SPDX `license` + `license-files` metadata.
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.version]
@@ -104,14 +104,12 @@ path = "src/woys/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/woys", "src/server", "src/audio", "src/tui"]
 # src/server/LICENSE + src/server/NOTICE live inside the src/server package
-# and ship in the wheel with it. The repo-root LICENSE + NOTICE are picked
-# up automatically by hatchling's license-file globbing into
-# dist-info/licenses/ (verified in the built wheel).
+# and ship in the wheel with it. `license-files` above also puts them, and the
+# repo-root LICENSE + NOTICE, into dist-info/licenses/.
 
 [tool.hatch.build.targets.sdist]
-# NOTICE carries the proprietary/MIT license boundary; LICENSE + src/server/
-# (which now includes src/server/LICENSE + src/server/NOTICE under "src/")
-# satisfy the MIT copyright-notice requirement in the distributed artifact.
+# LICENSE covers the original work and src/server/LICENSE the upstream code.
+# Both must ship: MIT requires its copyright notices in every copy.
 include = ["src/", "pkg/", "docs/", "tests/", "README.md", "LICENSE", "NOTICE", "CHANGELOG.md"]
 
 [tool.ruff]

@@ -11,7 +11,7 @@ process is never actually signalled) and assert it does only the safe work:
 flip `_stop_event`, record the signal, restore prior handlers, re-raise --
 and crucially does NOT fork / run a subprocess.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

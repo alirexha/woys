@@ -16,7 +16,7 @@ counts as a monitor-drop; the engine main thread is never blocked.
 These tests mock out `sounddevice` so they run on systems without
 real audio output (CI / headless).
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

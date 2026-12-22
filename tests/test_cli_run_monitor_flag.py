@@ -3,7 +3,7 @@
 There was only `--monitor`, so a user whose config has monitor on had no
 way to launch one session without hearing themselves.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

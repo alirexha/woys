@@ -19,7 +19,7 @@ pins:
   * The ramp survives `flush()` (it counts against the same budget).
   * Identity path (`src_rate == dst_rate`) honours the same contract.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

@@ -8,14 +8,12 @@ body:
       value: |
         Thanks for taking the time to file a bug.
 
-        This is a personal alpha project — response time is best-effort,
-        but structured reports get triaged faster. The required fields
+        Support is best effort, and structured reports get triaged faster. The required fields
         below are the minimum needed to make a bug actionable; the
         optional fields meaningfully speed up diagnosis when they apply.
 
-        **Security issues should NOT be filed here.** Email
-        `alirexha@users.noreply.github.com` instead — see
-        [SECURITY.md](../blob/main/SECURITY.md).
+        **Security issues should NOT be filed here.** Report them privately
+        instead, as described in [SECURITY.md](../blob/main/SECURITY.md).
 
   - type: input
     id: version

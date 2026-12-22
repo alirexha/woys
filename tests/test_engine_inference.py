@@ -8,7 +8,7 @@ synthetic inputs (silence, all-voiced, brief gap, long gap exceeding
 B56 / B24 / B17: pin `to_pitch_coarse` behavior - early-exit on all-zero
 input + boundary cases that match the upstream RVC f0-coarse contract.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

@@ -7,7 +7,7 @@ land on the same `stats.crashed` / `record_error` path as a missing one,
 otherwise the worker dies silently and the engine reads "loading
 sessions" forever.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

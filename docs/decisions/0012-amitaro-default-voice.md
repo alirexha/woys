@@ -86,3 +86,10 @@ exercises differently from typical user voices.
 - The project ships a first-run wizard that probes the user's mic
   and recommends a voice — at that point, "no default" becomes a
   viable alternative.
+
+## License note (2026-12-22)
+
+The text above calls the voice repository "foundation-licensed" with "a clear
+redistribution path". That was wrong. `wok000/vcclient_model` declares no
+license for the whole repository. The voice has its own `terms_of_use.txt`,
+which limits it to use in VCClient. See `docs/MODELS.md` and `NOTICE`.

@@ -22,8 +22,7 @@ rvc_models/infer_pack/, plus const.py, data/ModelSlot.py,
 deviceManager/DeviceManager.py and the VoiceChangerParams helpers they
 import.
 
-This subtree remains MIT-licensed. It is the only MIT-licensed code in
-the woys repository — everything outside src/server/ and upstream/ is
-proprietary under the repository-root ./LICENSE (All Rights Reserved).
-The license boundary is enumerated file-by-file in the repository-root
-./NOTICE.
+This subtree stays under the upstream MIT License in ./LICENSE. The rest
+of the woys repository is also MIT-licensed, with its own copyright
+notice in the repository-root LICENSE file. The repository-root NOTICE
+file lists the upstream files one by one.

@@ -197,4 +197,4 @@ To completely remove the sudoers entry:
 sudo rm /etc/sudoers.d/woys-gpu-clock
 ```
 
-## Original work — Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.

@@ -8,7 +8,7 @@ False: the TUI kept showing RUNNING, `woys engine --seconds 0` printed
 frozen stats forever, a finite `woys engine` run exited 0, and a swap
 queued afterwards was never resolved.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

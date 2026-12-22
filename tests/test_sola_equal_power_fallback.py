@@ -19,7 +19,7 @@ crossfade region on two uncorrelated noise chunks + a fricative
 listener pass". The fricative pass is the maintainer's
 ears-verify task; the unit tests here cover the RMS math.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

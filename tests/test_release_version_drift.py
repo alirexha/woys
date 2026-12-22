@@ -4,7 +4,7 @@ and release.py must bring it back in step.
 
 Both scripts run here against a throwaway copy of the files they touch.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

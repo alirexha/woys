@@ -35,7 +35,7 @@ Defensive features for cross-version compatibility:
 every measured field is a real number from this run.
 Fields that can't be measured for a given version are JSON `null`.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

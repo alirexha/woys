@@ -6,7 +6,7 @@ The TUI itself is exercised against `WoysApp` instances constructed with
 `no_pw_setup=True` so the tests do not need a real PipeWire daemon; the
 HelpScreen modal is covered by the Textual `run_test()` async harness.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

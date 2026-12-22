@@ -8,7 +8,7 @@ restored nothing, re-raised into itself and recursed until RecursionError,
 and the process did not exit. A restart then saved the engine's own
 handler as the "prior", with the same result.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

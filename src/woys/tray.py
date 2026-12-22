@@ -17,7 +17,7 @@ Then:
 
 Stays in the background until the user clicks "Quit" in the menu.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

@@ -6,7 +6,7 @@ NVIDIA GPU or driver, `woys info` still printed "CUDAExecutionProvider:
 available" -- on the command the error hints send users to for exactly
 that question.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

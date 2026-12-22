@@ -22,7 +22,7 @@ atomically at the top of each chunk loop iteration via
 `_maybe_apply_pending_cfg()`. Within a chunk the engine sees a
 consistent snapshot.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

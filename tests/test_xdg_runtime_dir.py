@@ -16,7 +16,7 @@ Post-fix `woys.xdg.safe_runtime_dir` is the single source:
     + own-UID + no group/other perms;
   * `UnsafeRuntimeDir` raised on any unsafe state.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

@@ -25,7 +25,7 @@ that's mechanical code review. The bug-class signal is "without the
 lock, the math fails"; the post-fix signal is "with the lock, the
 math holds".
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

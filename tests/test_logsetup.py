@@ -7,7 +7,7 @@ to Python's `lastResort` stderr -- which Textual hijacks -- and a
 non-developer's post-mortem evidence vanished on quit. `setup_logging()`
 attaches a `RotatingFileHandler` to the `woys` logger namespace.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

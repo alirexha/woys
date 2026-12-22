@@ -7,7 +7,7 @@ produces). `cmd_engine`'s loop reads `eng.stats.crashed` to break early and
 exit non-zero -- pre-fix it checked only `stop["now"]` / `deadline` and
 printed frozen `chunks=0` stats for the full `--seconds`.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

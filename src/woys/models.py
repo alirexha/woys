@@ -21,7 +21,7 @@ permanently unsupported: `.index` files are skipped during
 download; the `faiss-cpu` runtime dependency is dropped; tests +
 docs declare the index-free contract.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

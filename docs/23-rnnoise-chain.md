@@ -235,4 +235,4 @@ suppression. Voice that has a lot of breathiness or music-like
 content can sound artifact-ish. If problematic, use the v0.12.4
 default `woys-mic` source instead (unchanged underneath).
 
-## Original work — Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.

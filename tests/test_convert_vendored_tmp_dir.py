@@ -5,7 +5,7 @@ import, and `woys.convert` / the fp16-gate tests import it, so a test run
 from the repo root left `./tmp_dir` behind. conftest imports it once from a
 throwaway directory and points `TMP_DIR` there.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations

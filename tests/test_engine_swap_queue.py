@@ -19,7 +19,7 @@ Post-fix `request_model_swap` returns a per-call
 each event when ITS swap completes; `stop()` resolves every
 outstanding event in teardown so callers never park.
 
-Original work - Copyright (c) 2026 alirexha, All Rights Reserved.
+Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
 
 from __future__ import annotations
