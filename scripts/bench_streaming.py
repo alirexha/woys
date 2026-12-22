@@ -37,7 +37,7 @@ def main() -> None:
     ap.add_argument("--chunk", type=float, default=0.10)
     ap.add_argument("--passes", type=int, default=60)
     ap.add_argument("--warm", type=int, default=12)
-    ap.add_argument("--voice", type=str, default="voice_e")
+    ap.add_argument("--voice", type=str, default="vctk_p226_v2_40k")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 

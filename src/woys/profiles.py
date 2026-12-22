@@ -11,7 +11,7 @@ CLI:
   woys profile list
   woys profile delete <name>
 
-The TUI bindings (Phase 4 polish) cycle through the saved profiles.
+The TUI bindings cycle through the saved profiles.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -36,11 +36,9 @@ def _ensure_audio_path() -> None:
         sys.path.append(str(repo_root))
 
 
-# B9 / arch-005 - derive _PROFILE_FIELDS from the single source of truth
-# in `audio.engine_config.USER_VISIBLE_ENGINE_FIELDS`. Adding a user-visible
-# EngineConfig field there now automatically makes it survive a profile
-# save/use cycle. Pre-v0.8.0, this was a hand-maintained tuple that lost
-# `input_gate_dbfs`, `prefer_pw_cat`, etc. - exactly the rc4 drift class.
+# Derive _PROFILE_FIELDS from the single source of truth in
+# `audio.engine_config.USER_VISIBLE_ENGINE_FIELDS`. A user-visible EngineConfig field added
+# there automatically survives a profile save/use cycle.
 _ensure_audio_path()
 from audio.engine_config import USER_VISIBLE_ENGINE_FIELDS as _ENGINE_FIELDS  # noqa: E402
 
@@ -206,26 +204,19 @@ def cli_profile_save(name: str) -> int:
 def cli_profile_use(name: str) -> int:
     """Apply the named saved profile.
 
-    part 2: wire to the orphaned `PROFILE`
-    socket handler (`tui/app.py:342-357`). Pre-fix this function ONLY
-    wrote `config.toml` and told the user to "restart the engine" --
-    the PROFILE handler in the TUI was functional but unreachable from
-    the CLI. The socket is now the primary path; config-write is the
-    fallback (mirrors the F-16-07 / F-23-05 `models use` pattern).
+    The TUI's `PROFILE` socket handler is the primary path, so a running engine changes
+    voice at once; writing `config.toml` is the fallback (the same pattern as `models use`).
 
     Behavior:
-    - profile not in config locally -> error + return 1 (unchanged).
-    - TUI running, swap succeeds (`OK ... state=done`) -> done; the
-      TUI's `_apply_profile_named` already wrote config.
-    - TUI running, swap rejected (`OK ... state=error`) -> persist
-      config anyway (user's intent preserved) + return 1.
-    - TUI not running (any of the three `ERR control socket ...`
-      strings, see control.py:264, :287, :288) -> persist config +
-      return 0 (next `woys run` picks it up).
-    - Any other `ERR ...` reply (job timeout, internal error) ->
-      persist config + return 1.
-    - Unknown reply class -> persist + return 0 (back-compat -- the
-      pre-fix unconditional write).
+    - profile not in config locally -> error + return 1.
+    - TUI running, swap succeeds (`OK ... state=done`) -> done; the TUI's
+      `_apply_profile_named` already wrote config.
+    - TUI running, swap rejected (`OK ... state=error`) -> persist config anyway (user's
+      intent preserved) + return 1.
+    - TUI not running (any of the three `ERR control socket ...` strings) -> persist config
+      + return 0 (next `woys run` picks it up).
+    - Any other `ERR ...` reply (job timeout, internal error) -> persist config + return 1.
+    - Unknown reply class -> persist + return 0.
     """
     _ensure_tui_path()
     from tui.config import load_config, save_config
@@ -281,8 +272,7 @@ def cli_profile_use(name: str) -> int:
             file=sys.stderr,
         )
         return 1
-    # Unknown reply class. Preserve pre-fix behavior: persist config so
-    # we don't silently drop the user's intent.
+    # Unknown reply class: persist config so we don't silently drop the user's intent.
     _persist()
     print(f"[profile] active profile -> {name}  (unrecognized reply: {reply})", file=sys.stderr)
     return 0
@@ -312,12 +302,10 @@ def cli_profile_list() -> int:
 def cli_profile_delete(name: str, *, assume_yes: bool = False) -> int:
     """Delete a saved profile.
 
-    irreversible destructive action
-    on user state with no confirmation pre-fix. A typo in the profile
-    name ran straight through. The prompt is interactive `[y/N]` (with
-    `N` as the default so a bare Enter is safe), bypassed by `--yes`
-    for scripted use. Non-tty stdin (pipe, here-doc) is treated as
-    scripted -- reads `yes` from stdin and confirms; if the read
+    Asks before an irreversible delete, because a typo in the profile name would otherwise
+    run straight through. The prompt is interactive `[y/N]` (with `N` as the default so a
+    bare Enter is safe), bypassed by `--yes` for scripted use. Non-tty stdin (pipe,
+    here-doc) is treated as scripted: reads `yes` from stdin and confirms; if the read
     returns empty the operation aborts.
     """
     _ensure_tui_path()

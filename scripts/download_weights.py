@@ -34,7 +34,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 CACHE = Path.home() / ".local" / "share" / "woys" / "models"
 
-# these URLs use the moving ref `resolve/main`.
+# These URLs use the moving ref `resolve/main`.
 # The load-bearing integrity protection is now `WEIGHTS_SHA256` below, which
 # is populated and fail-closed -- if `main` ever serves bytes that differ
 # from the pinned hash (tampering, or a legitimate upstream re-publish),
@@ -52,17 +52,11 @@ WEIGHTS: dict[str, str] = {
     ),
 }
 
-# SHA-256 integrity table. this used to ship
-# empty, so `if expected` was always falsy and verification was dead code --
-# `install.sh` ran the unverified download on every fresh install. It is now
-# populated and the gate is **fail-closed**: a foundation weight with no
-# entry here is a hard error in `fetch()` (see below), not a silent pass.
+# SHA-256 integrity table. The gate is **fail-closed**: a foundation weight with no entry
+# here is a hard error in `fetch()` (see below), not a silent pass.
 #
-# Hashes computed from the dev machine's known-good copies (the same files
-# that passed the Phase 7 listening test on real hardware). When
-# upstream legitimately re-publishes a weight, a maintainer must re-run
-# `python scripts/download_weights.py --print-hashes` and bump the entry --
-# that is the correct trade for integrity.
+# When upstream legitimately re-publishes a weight, re-run `python
+# scripts/download_weights.py --print-hashes` and bump the entry.
 WEIGHTS_SHA256: dict[str, str] = {
     "rmvpe_wrapped.onnx": "84f0586308e36157f75b77c8591bf636d6719c0c4ba95f8faf3df479e7566219",
     "contentvec-f.onnx": "4b31ed3d95a568fab7952de923ff7f7d3d17128ea6fce69f665509d24c3156db",
@@ -120,10 +114,8 @@ def fetch(
         # Network error, full disk or Ctrl-C: don't leave a partial file.
         tmp.unlink(missing_ok=True)
         raise
-    # fail-closed. A known foundation weight
-    # with no SHA256 entry is a hard error -- never a silent unverified pass
-    # (the pre-fix `if expected and ...` skipped verification whenever the
-    # table lacked an entry, which it always did).
+    # Fail-closed. A known foundation weight with no SHA256 entry is a hard error, never a
+    # silent unverified pass.
     if not skip_verify:
         if expected is None:
             tmp.unlink(missing_ok=True)

@@ -1,4 +1,4 @@
-"""v0.8.0 - parent-side client for the inference subprocess.
+"""Parent-side client for the inference subprocess.
 
 Wraps the spawn / IPC / shutdown / restart machinery so the engine
 can call `client.infer(audio16k)` and get back `(result, timings)`
@@ -103,7 +103,7 @@ class _ChildHandles:
     this on every (re)start so a crashed child can be cleanly torn
     down and replaced without leaking shm or pipe fds.
 
-    B44 / quality-007: precise types instead of `Any`. mp.Process,
+    Precise types instead of `Any`. mp.Process,
     multiprocessing.connection.Connection, and shared_memory.SharedMemory
     all have stubs in modern Python; the previous `Any` annotations
     let typo'd attribute accesses slip through mypy --strict.
@@ -257,7 +257,7 @@ class InferenceClient:
             if h.proc.is_alive():
                 h.proc.kill()
                 h.proc.join(timeout=1.0)
-        # B15 / corr-027: confirm the child actually exited before unlinking
+        # Confirm the child actually exited before unlinking
         # the shared-memory regions. mp's `proc.kill(); proc.join()` should
         # reap the PID via the shared resource_tracker, but defensively we
         # also poll `/proc/<pid>` to guarantee it's gone - without this,

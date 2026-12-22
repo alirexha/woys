@@ -19,7 +19,7 @@ Contract (orchestrator-facing):
     argv[4]: output JSON path.
     argv[5]: rep_index (int; for multi-rep aggregation).
 
-Stdout: progress lines (one per phase).
+Stdout: progress lines (one per step).
 Exit: 0 on success; non-zero if import / load / runtime fails
       (failure details captured into the JSON regardless).
 
@@ -206,12 +206,11 @@ def _safe_getattr(obj: Any, name: str, default: Any = None) -> Any:
 
 
 def _engine_stats_to_dict(stats: Any) -> dict[str, Any]:
-    """Read every known counter from EngineStats defensively. Fields
-    added across the v0.7..v0.15 range get null on tags that don't
-    have them."""
+    """Read every known counter from EngineStats defensively. Fields added in later versions
+    get null on tags that don't have them."""
     fields = [
         "sola_fallback_count",
-        "sola_search_clipped",  # v0.15.0 / commit-079
+        "sola_search_clipped",
         "nan_chunks",
         "dropped_chunks",
         "gated_chunks",

@@ -1,6 +1,5 @@
 # Makefile for woys-pw-out — native PipeWire output helper.
-# v0.9.0 — replaces pw-cat / pacat subprocess on the playback path.
-# See bin/woys-pw-out.c for the architectural rationale.
+# See bin/woys-pw-out.c for how it works.
 #
 # Targets:
 #   make            — build the helper as ./woys-pw-out

@@ -55,7 +55,7 @@ class _InferenceMixin:
         def _self_abort(self, msg: str) -> None: ...
 
     def _extract_feats(self, audio16k: NDArrayF32) -> NDArrayF32:
-        """Embedder dispatch (always ONNX contentvec since v0.8.0)."""
+        """Embedder dispatch (always ONNX contentvec)."""
         assert self._cv is not None
         # Cast input to whatever dtype this contentvec ONNX expects (fp16 or fp32).
         in_dtype = np.float16 if "float16" in self._cv_input_dtype else np.float32
@@ -78,7 +78,7 @@ class _InferenceMixin:
     def _infer(self, audio16k: NDArrayF32, *, update_pitch_carry: bool = False) -> NDArrayF32:
         """Raw model invocation; no streaming bookkeeping.
 
-        v0.8.0 - when `cfg.inference_subprocess=True` AND the
+        When `cfg.inference_subprocess=True` AND the
         `_inf_client` was successfully started, this delegates to the
         child process via `InferenceClient.infer()`. The child runs
         the full cv → rmvpe → rvc pipeline in its own CUDA context;
@@ -91,16 +91,12 @@ class _InferenceMixin:
         it and bumps `dropped_chunks` like any other inference
         failure.
 
-        when ``update_pitch_carry=True``
-        AND we're on the legacy in-process path, read
+        When ``update_pitch_carry=True`` AND we're on the in-process path, read
         `self._pitch_carry_*` to provide a leading-edge anchor to
-        `interpolate_voiced_gaps_np`, and update the carry from the
-        trailing voiced frame of this chunk's pitchf. The subprocess
-        path does not carry pitch state across the IPC boundary -- the
-        leading-edge dropout case (a brief unvoiced run starting a
-        chunk where the prior chunk ended voiced) is preserved there.
-        Documented limitation; the IPC protocol does not currently
-        ship the prior/posterior pitch-carry tuple.
+        `interpolate_voiced_gaps_np`, and update the carry from the trailing voiced frame of
+        this chunk's pitchf. The subprocess path does not carry pitch state across the IPC
+        boundary, so there a brief unvoiced run at the start of a chunk can still drop out.
+        Known limitation.
         """
         if self._inf_client is not None:
             from audio.inference_client import InferenceError
@@ -137,7 +133,7 @@ class _InferenceMixin:
             self.stats.last_rmvpe_ms = timings.rmvpe_ms
             self.stats.last_rvc_ms = timings.rvc_ms
             self.stats.last_ipc_roundtrip_ms = timings.roundtrip_ms
-            # cluster the
+            # Cluster the
             # rolling-window appends under `_stats_lock` so a TUI /
             # diag reader cannot raise on `deque mutated during
             # iteration`.
@@ -154,29 +150,23 @@ class _InferenceMixin:
         # Legacy in-process path.
         assert self._cv is not None and self._rmvpe is not None and self._rvc is not None
 
-        # -- documented omission of upstream's
-        # `silence_front` lead-in trim. Upstream RVC's `Pipeline.py:254/272/306`
-        # tracks `silence_front` (how many leading samples are known-silent)
-        # and trims that region from the contentvec features + RMVPE pitchf
-        # before inference and index search:
+        # Upstream's `silence_front` lead-in trim is left out on purpose. Upstream RVC's
+        # `Pipeline.py:254/272/306` tracks how many leading samples are known-silent and
+        # trims that region from the contentvec features + RMVPE pitchf before inference and
+        # index search:
         #     npyOffset = math.floor(silence_front * 16000) // 360
         #     feats = feats[:, npyOffset * 2 :, :]
-        # woys deliberately omits this for two reasons:
+        # woys doesn't need it for two reasons:
         #   (1) the input gate (`engine.py` `_safe_process_streaming_16k`) zeros
-        #       sub-hysteresis chunks entirely, so silence-only chunks never hit
-        #       this path -- the trim is a no-op gain for the most common case;
-        #   (2) faiss index retrieval (F-31-01) is currently not implemented, so
-        #       the "silent frames pollute the nearest-neighbour search" risk
-        #       upstream's trim was protecting against is currently null.
-        # The cost we pay: when speech leads with a partially-silent history
-        # window, contentvec + RMVPE still run on the silent prefix (small
-        # latency tax, no quality impact). If F-31-01 ever lands, this comment
-        # is the marker to revisit -- index search WILL be polluted by silent
-        # frames at that point. this is a documented design
-        # choice, not an unaudited omission.
+        #   sub-hysteresis chunks entirely, so silence-only chunks never hit this path;
+        #   (2) faiss index retrieval is not implemented, so silent frames can't pollute the
+        #   nearest-neighbour search.
+        # The cost: when speech leads with a partially-silent history window, contentvec +
+        # RMVPE still run on the silent prefix (small latency tax, no quality impact). If
+        # index retrieval is ever added, this needs another look.
         t_cv0 = time.perf_counter()
         feats = self._extract_feats(audio16k)
-        # v0.6.9: silently zero NaN bursts in feats before they propagate
+        # Silently zero NaN bursts in feats before they propagate
         # through the inferencer and become NaN samples in the output.
         if np.isnan(feats).any():
             feats = np.nan_to_num(feats, nan=0.0)
@@ -190,12 +180,11 @@ class _InferenceMixin:
             },
         )[0]
         pitchf = pitchf_raw.astype(np.float32).squeeze()
-        # v0.6.9: sanitize + interpolate short voiced→voiced gaps so a transient
-        # RMVPE failure mid-utterance doesn't zero the NSF harmonic source.
-        # Live diagnostic on voice_h voice traced 8 of 14 dropouts to this path.
-        # pass cross-chunk pitch carry so a
-        # leading-edge unvoiced run can be bridged using the prior chunk's
-        # trailing voiced anchor. Streaming wrapper sets `update_pitch_carry`.
+        # Sanitize + interpolate short voiced→voiced gaps so a transient RMVPE failure
+        # mid-utterance doesn't zero the NSF harmonic source (a common cause of short
+        # dropouts). The cross-chunk pitch carry lets a leading-edge unvoiced run be bridged
+        # using the prior chunk's trailing voiced anchor. The streaming wrapper sets
+        # `update_pitch_carry`.
         if update_pitch_carry:
             pitchf = interpolate_voiced_gaps_np(
                 pitchf,
@@ -223,19 +212,16 @@ class _InferenceMixin:
             pitchf = interpolate_voiced_gaps_np(pitchf)
         t_rmvpe1 = time.perf_counter()
 
-        # v0.10.0-rc2 - split RVC stage into pre / run / post so the
-        # tail-attribution data tells us GPU work vs Python overhead.
+        # The RVC stage is timed as pre / run / post to tell GPU work from Python overhead.
         feats_2x = np.repeat(feats, 2, axis=1)
-        # v0.14.0 (area 4 / area 7 / C001): apply pitch shift in semitones
-        # BEFORE deriving pitch_coarse. Upstream's RMVPEOnnxPitchExtractor
-        # (src/server/voice_changer/RVC/embedder/RMVPEOnnxPitchExtractor.py)
-        # shifts f0 first, then derives BOTH pitch_coarse (mel-bin index)
-        # and pitchf (Hz vector) from the shifted result. The pre-v0.14.0
-        # engine path multiplied pitchf_aligned AFTER coarse was derived,
-        # so RVC saw mismatched harmonic-source vs pitch-class-embedding
-        # pairs for any non-zero f0_up_key. Hard to detect aurally because
-        # RVC blends the embedding into the residual; cleanest test is
-        # A/B'ing pitch shifts against the upstream reference path.
+        # Apply pitch shift in semitones BEFORE deriving pitch_coarse. Upstream's
+        # RMVPEOnnxPitchExtractor
+        # (src/server/voice_changer/RVC/embedder/RMVPEOnnxPitchExtractor.py) shifts f0
+        # first, then derives BOTH pitch_coarse (mel-bin index) and pitchf (Hz vector) from
+        # the shifted result. Multiplying pitchf_aligned AFTER coarse is derived would give
+        # RVC mismatched harmonic-source vs pitch-class-embedding pairs for any non-zero
+        # f0_up_key. That is hard to hear, because RVC blends the embedding into the
+        # residual.
         if self.cfg.f0_up_key != 0:
             pitchf = pitchf * (2.0 ** (self.cfg.f0_up_key / 12.0))
         pitch_coarse, pitchf_aligned = to_pitch_coarse(pitchf, target_len=feats_2x.shape[1])
@@ -255,21 +241,15 @@ class _InferenceMixin:
         out = self._rvc.run(["audio"], rvc_inputs)[0]
         t_rvc_run1 = time.perf_counter()
         result = np.array(out).astype(np.float32).squeeze()
-        # v0.6.9: belt-and-braces NaN sanitize. pacat is fed float32le; NaN
-        # would be undefined behavior in PipeWire's mixer chain and the
-        # listener hears it as a click + brief gap.
-        # B57 / audio-010: posinf=0.0 / neginf=0.0 (not ±1.0). nan_to_num is
-        # element-wise - only the rare bad samples are zeroed, not the whole
-        # chunk. The pre-v0.8.0 ±1.0 produced full-scale impulses (audible
-        # click) on inf samples; zero is a single-sample dropout (~21 µs at
-        # 48 kHz), audibly less harsh.
+        # Belt-and-braces NaN sanitize. pacat is fed float32le; NaN would be undefined
+        # behavior in PipeWire's mixer chain and is heard as a click + brief gap. posinf=0.0
+        # / neginf=0.0 (not ±1.0): nan_to_num is element-wise, so only the rare bad samples
+        # are zeroed. ±1.0 would be a full-scale impulse (audible click); zero is a
+        # single-sample dropout (~21 µs at 48 kHz), audibly less harsh.
         if np.isnan(result).any() or np.isinf(result).any():
             result = np.nan_to_num(result, nan=0.0, posinf=0.0, neginf=0.0)
-            # v0.7.0-rc4 - count NaN-sanitize hits so we can attribute
-            # voice-correlated cuts to the vocoder rather than the gate
-            # or SOLA. Pre-rc4 the path silently zeroed samples; area 06
-            # of the audit flagged this as one of three NaN-zero paths
-            # that incremented no counter.
+            # Count NaN-sanitize hits so cuts in the voice can be attributed to the vocoder
+            # rather than the gate or SOLA.
             with self._stats_lock:
                 self.stats.nan_chunks += 1
         t_rvc1 = time.perf_counter()
@@ -277,18 +257,15 @@ class _InferenceMixin:
         cv_ms = (t_cv1 - t_cv0) * 1000.0
         rmvpe_ms = (t_rmvpe1 - t_cv1) * 1000.0
         rvc_ms = (t_rvc1 - t_rmvpe1) * 1000.0
-        # v0.10.0-rc2 - RVC sub-stages.
+        # RVC sub-stages.
         rvc_pre_ms = (t_rvc_pre1 - t_rmvpe1) * 1000.0
         rvc_run_ms = (t_rvc_run1 - t_rvc_pre1) * 1000.0
         rvc_post_ms = (t_rvc1 - t_rvc_run1) * 1000.0
         self.stats.last_cv_ms = cv_ms
         self.stats.last_rmvpe_ms = rmvpe_ms
         self.stats.last_rvc_ms = rvc_ms
-        # v0.10.0 - per-stage rolling windows for percentile attribution.
-        # The pre-v0.10.0 path tracked only `_recent_inference` (sum); the
-        # writer-jitter investigation needs to know which stage owns the
-        # tail.
-        # cluster lock.
+        # Per-stage rolling windows for percentile attribution, appended under the stats
+        # lock.
         with self._stats_lock:
             self.stats._recent_cv_ms.append(cv_ms)
             self.stats._recent_rmvpe_ms.append(rmvpe_ms)
@@ -301,7 +278,7 @@ class _InferenceMixin:
         return result_typed
 
     def _safe_process_streaming_16k(self, audio16: NDArrayF32) -> NDArrayF32 | None:
-        """v0.6.8 - wrap `_process_streaming_16k` so a transient
+        """Wrap `_process_streaming_16k` so a transient
         ORT / CUDA / numerical error drops the chunk instead of killing
         the engine.
 
@@ -332,7 +309,7 @@ class _InferenceMixin:
                 self.record_error(
                     f"inference still dropping chunks (total #{n}): {type(e).__name__}: {e}"
                 )
-            # B14 / corr-015: circuit breaker on sustained inference failure.
+            # Circuit breaker on sustained inference failure.
             # Voice changer feeding Discord - "stopped" is better than
             # "silently giving them silence." Threshold 50 ≈ 7-12 seconds
             # at chunk_seconds in [0.15, 0.25]; long enough to ride out a
@@ -364,7 +341,7 @@ class _InferenceMixin:
         # the combined buffer (these will be the leading samples next time).
         self._input_history = model_input[-history_len:].copy()
 
-        # the streaming path carries
+        # The streaming path carries
         # pitch state across `_infer` calls so a leading-edge unvoiced
         # run that straddles a chunk boundary can still be bridged.
         full_out = self._infer(model_input, update_pitch_carry=True)
@@ -375,17 +352,13 @@ class _InferenceMixin:
         in_len = model_input.shape[0]
         out_len = full_out.shape[0]
         ratio = out_len / max(in_len, 1)
-        # Drop the leading "context" portion in the model output. Keep the
-        # last `ctx_drop_out` samples - sized to match SOLA's contract:
-        #   chunk_n + cf + search   when SOLA is enabled (rc5 - gives the
-        #                           alignment search positional slack so
-        #                           emit length stays constant)
-        #   chunk_n + cf            when SOLA is disabled (legacy path -
-        #                           emit length variable, no slack needed)
-        # The pre-rc5 implementation always trimmed to chunk_n + cf even
-        # with SOLA enabled; the search then ate samples from the input
-        # to find alignment, shrinking the emit. See
-        # internal notes for why that was wrong.
+        # Drop the leading "context" portion in the model output. Keep the last
+        # `ctx_drop_out` samples, sized to match SOLA's contract:
+        #   chunk_n + cf + search   when SOLA is enabled (gives the alignment search
+        #   positional slack so emit length stays constant)
+        #   chunk_n + cf            when SOLA is disabled (no slack needed)
+        # Without the search slack, the search would eat samples from the input to find
+        # alignment and shrink the emit.
         sola_search = self._sola_input_cfg.search_samples if self._sola is not None else 0
         ctx_drop_in = max(history_len - cf - sola_search, 0)
         ctx_drop_out = round(ctx_drop_in * ratio)
@@ -405,39 +378,31 @@ class _InferenceMixin:
         )
         if self._sola is not None:
             self._sola.reset()
-        # the pitch carry must drop
+        # The pitch carry must drop
         # too -- the next session's first chunk is logically the start
         # of a new utterance, no prior voiced anchor is in scope.
         self._pitch_carry_f0 = 0.0
         self._pitch_carry_age_frames = -1
 
     def _warmup_realtime_pipeline(self, n_chunks_per_shape: int = 4) -> None:
-        """v0.6.9 - pre-run synthetic chunks through the *full* realtime
+        """Pre-run synthetic chunks through the *full* realtime
         pipeline (cv → rmvpe → rvc) so cuDNN's algo cache is populated for
         the actual shapes we feed at runtime. `RvcSessionPool.warmup` only
         warms the rvc session; the cv and rmvpe sessions still cold-start
         the first few real chunks otherwise.
 
-        v0.7.0-rc9 - extended to pre-warm EVERY unique input length
-        soxr's stream resampler can emit, not just the nominal one. The
-        rc8 tail-chunk capture pinned the inference p99=96 ms / max=110 ms
-        spike to a shape mismatch: pre-rc9 warmup ran `_infer` with
-        `chunk_n = chunk_seconds * 16000 = 2400` samples. The realtime
-        path calls `_infer` with `model_input.shape[0] = history_len +
-        audio16_len`, where `audio16_len` is whatever
-        `_StreamResampler(48k → 16k).process(7200)` emits. Soxr
-        alternates between two specific values (1957 / 2447 in a sample 48 kHz USB-condenser session, plus the typical 2400) - every chunk with
-        a non-cached shape costs cuDNN a fallback slow path, ~80 ms
-        inference vs ~40 ms cached. See
-        internal notes and the rc8
-        tail_chunk_log dump.
+        Pre-warms EVERY unique input length soxr's stream resampler can emit, not just the
+        nominal one. The realtime path calls `_infer` with `model_input.shape[0] =
+        history_len + audio16_len`, where `audio16_len` is whatever `_StreamResampler(48k →
+        16k).process(7200)` emits. Soxr alternates between a few values (1957 / 2447 in a
+        sample 48 kHz USB-condenser session, plus the typical 2400), and every chunk with a
+        non-cached shape costs cuDNN a fallback slow path: ~80 ms inference vs ~40 ms
+        cached.
 
-        rc9 fix: drive a probe `_StreamResampler` with synthetic 48k
-        input, capture every unique `audio16_len` it emits, and pre-warm
-        `_infer` with `history_len + audio16_len` for each. Probe is
-        independent of the real `_resampler_in` (which doesn't exist
-        until `_run_loop` builds it anyway), so its filter state can't
-        leak into realtime.
+        Drives a probe `_StreamResampler` with synthetic 48k input, captures every unique
+        `audio16_len` it emits, and pre-warms `_infer` with `history_len + audio16_len` for
+        each. The probe is independent of the real `_resampler_in` (which doesn't exist
+        until `_run_loop` builds it anyway), so its filter state can't leak into realtime.
         """
         if self._cv is None or self._rmvpe is None or self._rvc is None:
             return
@@ -447,10 +412,9 @@ class _InferenceMixin:
 
         rng = np.random.default_rng(42)
 
-        # Step 1: probe soxr to enumerate the realtime shape set. Run
-        # ~20 chunks so the resampler's polyphase filter settles and we
-        # see every steady-state emit length (the alternation pattern in
-        # the rc8 dump cycles every ~10 chunks).
+        # Step 1: probe soxr to enumerate the realtime shape set. Run ~20 chunks so the
+        # resampler's polyphase filter settles and we see every steady-state emit length
+        # (the pattern repeats every ~10 chunks).
         unique_audio16_lens: set[int] = set()
         if self.cfg.mic_rate != 16_000:
             probe = _StreamResampler(self.cfg.mic_rate, 16_000)
@@ -464,8 +428,8 @@ class _InferenceMixin:
             unique_audio16_lens.add(chunk_n_mic)
 
         if not unique_audio16_lens:
-            # Fall back to the pre-rc9 single-shape behavior so a
-            # surprising probe failure doesn't skip warmup entirely.
+            # Fall back to the nominal shape so a surprising probe failure doesn't skip
+            # warmup entirely.
             unique_audio16_lens.add(round(self.cfg.chunk_seconds * 16_000))
 
         # Step 2: pre-warm `_infer` with `history_len + audio16_len`
@@ -487,7 +451,7 @@ class _InferenceMixin:
                     # any inference failure that survives warmup.
                     break
 
-        # v0.10.0 - snapshot the model-input shape set seen during warmup
+        # Snapshot the model-input shape set seen during warmup
         # (populated by `_infer` instrumentation as `audio16k.shape[-1]`,
         # which equals `history_len + audio16_len` for every warmup call).
         # Runtime continues adding to `unique_audio16_lens`; the diff

@@ -1,4 +1,4 @@
-"""Standalone runtime stability sweep for v0.7.0 latency tuning.
+"""Standalone runtime stability test for latency tuning.
 
 Spins up the full RealtimeEngine (synthetic mic input, real pacat output,
 real PipeWire null-sink) and reports xruns + queue_full + jitter +
@@ -8,7 +8,7 @@ hardcoded config; this lets us sweep the space.
 
 Run:
     .venv/bin/python scripts/bench_engine_runtime.py \\
-        --chunk 0.10 --latency 100 --voice voice_e --duration 30 --warm 3
+        --chunk 0.10 --latency 100 --voice voice_a --duration 30 --warm 3
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from audio.engine import MODELS_DIR, EngineConfig, RealtimeEngine
 
 class _SyntheticInputStream:
     """Drop-in for `sd.InputStream` that yields paced 50 ms windows of
-    band-limited noise. Same shape as the v0.5.2 slow-test patch.
+    band-limited noise.
     """
 
     def __init__(self, samplerate: int, channels: int, blocksize: int, **_kw: object) -> None:
@@ -65,7 +65,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--chunk", type=float, default=0.10)
     ap.add_argument("--latency", type=int, default=100)
-    ap.add_argument("--voice", type=str, default="voice_e")
+    ap.add_argument("--voice", type=str, default="vctk_p226_v2_40k")
     ap.add_argument("--duration", type=float, default=30.0)
     ap.add_argument("--warm", type=float, default=3.0)
     args = ap.parse_args()

@@ -2,7 +2,7 @@
 
 Methodology
 -----------
-Per Q4 (the README's headline number). Sends a click through `WoysSink`
+Measures the delay from mic to sink. Sends a click through `WoysSink`
 and listens on `woys-mic` via `parec`; measures wall-clock delay between
 playback time and capture time using cross-correlation.
 

@@ -1,9 +1,8 @@
 """Compare baseline `.run()` vs IOBinding for the cv → rmvpe → rvc pipeline.
 
-Goal: empirical answer to "is IOBinding worth implementing in the realtime
-engine path?" The plan estimates -30 to -50 ms; LESSONS §6 estimates
--20 to -50 ms. With chunk_seconds=0.10-0.25, the inputs are small enough
-that the .run()-side host↔device copy overhead might be negligible.
+Goal: measure whether IOBinding is worth using in the realtime engine path. With
+chunk_seconds=0.10-0.25, the inputs are small enough that the .run()-side host↔device copy
+overhead might be negligible.
 
 Run:
     .venv/bin/python scripts/bench_iobinding.py [--chunk 0.10] [--passes 60]

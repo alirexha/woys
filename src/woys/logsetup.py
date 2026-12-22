@@ -1,19 +1,15 @@
-"""the single place woys configures logging.
+"""The single place woys configures logging.
 
-Pre-fix `logging.getLogger("woys.*")` was called in `tui/hotkey.py` and
-`tui/control.py`, but no handler / `basicConfig` was ever configured
-anywhere -- so those `logger.warning` / `logger.error` / `logger.exception`
-records went to Python's `lastResort` stderr handler, which Textual
-hijacks. A non-developer's post-mortem evidence was terminal scrollback
-that vanished on quit.
+Without a configured handler, `logging.getLogger("woys.*")` records go to Python's
+`lastResort` stderr handler, which Textual hijacks: the only evidence of a problem would be
+terminal scrollback that vanishes on quit.
 
 `setup_logging()` attaches a `RotatingFileHandler` to the `woys` logger
 namespace, so every `getLogger("woys.*")` call across the CLI, the TUI,
 and the inference child lands in one persistent file. It is idempotent --
 all three entry points may call it freely.
 
-This module is the keystone for the observability findings that "log it"
-(F-08-04 / F-08-07 / F-08-09 / F-08-12): they have a real destination now.
+This module gives those records a real destination.
 """
 
 from __future__ import annotations

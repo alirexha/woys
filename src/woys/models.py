@@ -12,14 +12,9 @@ Hugging Face download
 API to fetch all `.onnx` files from a repo into the cache. Re-runs
 are free thanks to HF's content-addressable cache.
 
-woys is INDEX-FREE.
-RVC's optional faiss `.index` file (speaker-similarity blending
-during conversion) was downloaded by pre-fix `download_repo` but
-NEVER actually consumed by the engine -- `index_rate` had no
-implementation. Per the F-31-01 product decision the index is
-permanently unsupported: `.index` files are skipped during
-download; the `faiss-cpu` runtime dependency is dropped; tests +
-docs declare the index-free contract.
+woys is INDEX-FREE. RVC's optional faiss `.index` file (speaker-similarity blending during
+conversion) is not supported: the engine has no `index_rate`, `.index` files are skipped
+during download, and `faiss-cpu` is not a dependency.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """
@@ -136,12 +131,8 @@ def find_by_name(name: str, models_dir: Path = MODELS_DIR) -> Path | None:
 def download_repo(repo: str, models_dir: Path = MODELS_DIR) -> list[Path]:
     """Snapshot-download all `.onnx` files from a HF repo.
 
-    woys is INDEX-FREE.
-    Pre-fix this function also downloaded any `.index` files (RVC's
-    faiss speaker-similarity index), but the engine never consumed
-    them -- `index_rate` had no implementation. The product
-    decision: drop the unused download (and the `faiss-cpu`
-    dependency) rather than implement an unused feature.
+    woys is INDEX-FREE: `.index` files (RVC's faiss speaker-similarity index) are skipped,
+    because the engine doesn't use them.
 
     Returns the list of downloaded files copied into `models_dir`.
     """
@@ -153,14 +144,11 @@ def download_repo(repo: str, models_dir: Path = MODELS_DIR) -> list[Path]:
     api = HfApi()
     info = api.repo_info(repo)
     siblings = getattr(info, "siblings", None) or []
-    # v0.14.0 (area 6 / C125): pin the download to the commit SHA we
-    # observed at repo_info time. Pre-v0.14.0 hf_hub_download() ran
-    # without `revision=`, so it could resolve to whatever the HF
-    # service called "latest" at the moment of each per-file call --
-    # different from the commit we built `lfs_sha_by_name` from. A
-    # coordinated push between repo_info() and hf_hub_download() would
-    # have shipped a tampered file with a freshly-rebuilt SHA in the
-    # service-side metadata, defeating the local sha256 verify.
+    # Pin the download to the commit SHA we observed at repo_info time. Without `revision=`,
+    # hf_hub_download() resolves to whatever is "latest" at the moment of each per-file
+    # call, which can differ from the commit we built `lfs_sha_by_name` from. A push between
+    # the two calls could then ship a tampered file with a matching SHA in the service-side
+    # metadata, defeating the local sha256 verify.
     pinned_revision = getattr(info, "sha", None)
     if pinned_revision is None:
         # Fallback: if HfApi doesn't surface a commit sha (older
@@ -172,7 +160,7 @@ def download_repo(repo: str, models_dir: Path = MODELS_DIR) -> list[Path]:
             f"downloading from 'main', only the per-file sha256 check applies",
             file=sys.stderr,
         )
-    # B25 / sec-009: build a name -> expected SHA map from the HF API. lfs files
+    # Build a name -> expected SHA map from the HF API. lfs files
     # have a `lfs` blob with `sha256`; small (non-lfs) files surface their git
     # blob_id in `blob_id` (which is *not* SHA256 but *is* a stable content
     # hash that detects mid-flight tampering). We verify lfs SHAs hard, treat
@@ -205,7 +193,7 @@ def download_repo(repo: str, models_dir: Path = MODELS_DIR) -> list[Path]:
     landed: list[Path] = []
     for rfn in entries:
         cached = hf_hub_download(repo_id=repo, filename=rfn, revision=pinned_revision)
-        # B25: verify SHA256 of the cache file against the HF API's reported
+        # Verify SHA256 of the cache file against the HF API's reported
         # value. If the cache was tampered with after hf_hub_download wrote
         # it, this catches it; legitimate upstream rehashes invalidate the
         # local cache (user re-downloads via `--force` of huggingface_hub).
@@ -224,8 +212,8 @@ def download_repo(repo: str, models_dir: Path = MODELS_DIR) -> list[Path]:
         # de-conflict with prefix if needed).
         base = Path(rfn).name
         local = models_dir / base
-        # Same content, not same size: an equal-length stale or corrupt
-        # file used to be kept and reported as present.
+        # Compare content, not size: an equal-length stale or corrupt file must not count as
+        # present.
         if local.exists() and _same_content(local, Path(cached), expected):
             print(f"  [skip] {local.name} already present")
             landed.append(local)
@@ -298,16 +286,12 @@ def cli_models_download(
 ) -> int:
     """Snapshot-download all .onnx models from a HF repo into `models_dir`.
 
-    pre-fix the command immediately
-    began a multi-hundred-MiB transfer with no warning -- a user on a
-    metered connection or limited disk saw the size only after bytes
-    had already shipped. The size-summary preview queries HfApi once,
-    prints "N file(s), ~X.X GiB", and prompts `[y/N]` before any
-    bytes move. `--yes` skips the prompt for scripted use; non-tty
-    stdin without `--yes` aborts (same policy as `profile delete`).
-    The summary fetch is best-effort -- if the HF API surface lacks
-    file sizes (older `huggingface_hub`), the prompt still fires but
-    the size column shows `?`.
+    Shows the size before a multi-hundred-MiB transfer starts, for users on a metered
+    connection or limited disk. The preview queries HfApi once, prints "N file(s), ~X.X
+    GiB", and prompts `[y/N]` before any bytes move. `--yes` skips the prompt for scripted
+    use; non-tty stdin without `--yes` aborts (same policy as `profile delete`). The summary
+    fetch is best-effort: if the HF API surface lacks file sizes (older `huggingface_hub`),
+    the prompt still fires but the size column shows `?`.
     """
     print(f"models download from huggingface.co/{repo}:")
     # ---- size preview -----------------------------------------------------
@@ -332,11 +316,10 @@ def cli_models_download(
         rfn = getattr(s, "rfilename", "")
         if not rfn.endswith(".onnx"):
             continue
-        # LFS metadata (`s.lfs.size`) is the authoritative byte count for
-        # the large .onnx files; small non-LFS siblings expose `s.size`
-        # directly. We prefer LFS where available; fall back to `s.size`;
-        # if neither is set the preview shows `?` for that file (the
-        # F-31-01 download still works, just the upfront sum is partial).
+        # LFS metadata (`s.lfs.size`) is the authoritative byte count for the large .onnx
+        # files; small non-LFS siblings expose `s.size` directly. We prefer LFS where
+        # available; fall back to `s.size`; if neither is set the preview shows `?` for that
+        # file (the download still works, just the upfront sum is partial).
         size: int | None = None
         lfs = getattr(s, "lfs", None)
         if lfs is not None:
@@ -371,9 +354,9 @@ def cli_models_download(
         if ans not in {"y", "yes"}:
             print("[models] cancelled", file=sys.stderr)
             return 1
-    # ---- actual download (delegates to download_repo, which re-fetches
-    #      repo_info to pin the SHA -- one extra round-trip, but keeps
-    #      the F-31-01 SHA-pin logic in one place). --------------------
+    # ---- actual download (delegates to download_repo, which re-fetches repo_info to pin
+    # the SHA: one extra round-trip, but the SHA-pin logic stays in one place).
+    # --------------------
     try:
         files = download_repo(repo, models_dir)
     except Exception as e:
@@ -386,7 +369,7 @@ def cli_models_download(
 def cli_models_use(name: str, models_dir: Path = MODELS_DIR) -> int:
     """Set the active RVC model.
 
-    v0.5.0: uses the async JOB protocol - `MODEL` returns a job id, we
+    Uses the async JOB protocol - `MODEL` returns a job id, we
     poll `JOB <id>` until the engine worker actually picked up the swap.
     Default overall timeout 30 s (covers cold-cache cudnn-tune of any
     voice; cached swaps complete in < 200 ms).
@@ -415,7 +398,7 @@ def cli_models_use(name: str, models_dir: Path = MODELS_DIR) -> int:
         """Write `rvc_model = <resolved path>` to `config.toml` under a
         cross-process flock.
 
-        B35 / corr-024: flock the config across the read+modify+write
+        Flock the config across the read+modify+write
         window. Two concurrent `woys models use X` calls (e.g. from a
         script) both read the same baseline config and one's save can
         clobber the other. flock(LOCK_EX) serializes them (the TUI's
@@ -446,18 +429,16 @@ def cli_models_use(name: str, models_dir: Path = MODELS_DIR) -> int:
         print(f"[models] hot-swapped → {path.name}  ({ms} ms)")
         return 0
     if reply.startswith("OK") and "state=error" in reply:
-        # The engine rejected the swap (e.g., onnx load failed). Persist
-        # the user's intent anyway -- the review's prescription is
-        # "every non-state=done branch persists". On the next `woys run`
-        # the user will see the same engine-side error, but at least it
-        # will be reproducible and the config reflects what was asked.
+        # The engine rejected the swap (e.g., onnx load failed). Persist the user's intent
+        # anyway, as every other branch without state=done does. On the next `woys run` the
+        # user will see the same engine-side error, but at least it will be reproducible and
+        # the config reflects what was asked.
         _persist_active_model()
         print(f"[models] swap failed (config still updated): {reply}", file=sys.stderr)
         return 1
     if reply.startswith("OK") and "job=" not in reply:
-        # Old synchronous handler - shouldn't happen post-v0.5.0 but
-        # keep backward compat for the rare mixed-version scenario.
-        # The legacy TUI may or may not have persisted; write defensively.
+        # A reply without a job id: a TUI of an older version. It may or may not have
+        # persisted; write defensively.
         _persist_active_model()
         print(f"[models] hot-swapped → {path.name}")
         return 0
@@ -466,8 +447,6 @@ def cli_models_use(name: str, models_dir: Path = MODELS_DIR) -> int:
         #   "ERR control socket not found - TUI not running?"
         #   "ERR control socket stale - TUI not running?"
         #   "ERR control socket refused - TUI not accepting connections?"
-        # Pre-fix only the first matched, so the stale/refused cases
-        # silently dropped the user's intent on the floor (F-16-07).
         _persist_active_model()
         print(f"[models] config updated → {path.name}")
         print("         (engine not running; the next `woys run` will load it)")

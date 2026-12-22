@@ -4,12 +4,9 @@
 Round-trips (load → save → load) are stable: any unknown keys present in the
 on-disk file pass through untouched.
 
-v0.6.8 - `AppConfig` defaults forward from `EngineConfig`. EngineConfig is
-the canonical source of truth for runtime parameters; AppConfig is the
-user-facing config-file shape. Without forwarding, the two drift over
-releases (LESSONS §17 - v0.6.7 shipped with `output_latency_ms = 100`
-in `AppConfig` while `EngineConfig` had been bumped to 300, so fresh
-installs reproduced the v0.6.7 micro-cut bug we'd just fixed).
+`AppConfig` defaults forward from `EngineConfig`. EngineConfig is the canonical source of
+truth for runtime parameters; AppConfig is the user-facing config-file shape. Without
+forwarding, the two drift apart and fresh installs run with outdated defaults.
 """
 
 from __future__ import annotations
@@ -70,22 +67,18 @@ class AppConfig:
     sola_search_ms: float = _E.sola_search_ms
     sola_context_ms: float = _E.sola_context_ms
     input_gain_db: float = _E.input_gain_db
-    # v0.7.0-rc4 - added to AppConfig's forwarded set. Pre-rc4 these
-    # lived only on EngineConfig, so user overrides in `config.toml`
-    # were silently ignored (the audit internal notes
-    # confirmed the maintainer's `input_gate_dbfs = -200.0` never made it
-    # to the engine - every prior rc ran the dataclass default).
-    # `prefer_pw_cat` had the same drift since rc1.
+    # These must be forwarded too: a field that lives only on EngineConfig ignores the
+    # user's override in `config.toml` without any message.
     input_gate_dbfs: float = _E.input_gate_dbfs
     input_gate_hysteresis_ms: float = _E.input_gate_hysteresis_ms
     prefer_pw_cat: bool = _E.prefer_pw_cat
     prefer_native_pw: bool = _E.prefer_native_pw
     prefer_native_pw_buffer_ms: int = _E.prefer_native_pw_buffer_ms
-    # v0.10.0-rc3 - GPU keep-alive. Default off (A/B test surface).
+    # GPU keep-alive. Default off.
     gpu_keepalive_enabled: bool = _E.gpu_keepalive_enabled
     gpu_keepalive_interval_ms: int = _E.gpu_keepalive_interval_ms
     gpu_keepalive_input_len: int = _E.gpu_keepalive_input_len
-    # v0.11.0 - GPU clock lock + torch separate-stream keepalive.
+    # GPU clock lock + torch separate-stream keepalive.
     gpu_anti_jitter_mode: str = _E.gpu_anti_jitter_mode
     gpu_clock_lock_enabled: bool = _E.gpu_clock_lock_enabled
     gpu_clock_lock_floor_mhz: int = _E.gpu_clock_lock_floor_mhz
@@ -95,15 +88,8 @@ class AppConfig:
     gpu_keepalive_torch_interval_ms: int = _E.gpu_keepalive_torch_interval_ms
     # TUI / app-only settings (not in EngineConfig).
     autostart_engine: bool = False
-    # the `enable_dbus` field
-    # is dropped. It was reserved for a D-Bus control path that was
-    # rejected in favor of the Unix-domain control socket (see
-    # the project notes "D-Bus is replaced by Unix-domain sockets"). A
-    # dead config field carries the implication that the feature
-    # might land -- it won't. The `enable_evdev_hotkey` / `evdev_hotkey`
-    # fields went the same way in 0.16.2: nothing ever started the evdev
-    # listener, and a desktop shortcut on `woys toggle` does the job without
-    # raw input access. Old config files keep the keys through `_extras`.
+    # Old config files may contain keys that no longer exist (`enable_dbus`,
+    # `enable_evdev_hotkey`, `evdev_hotkey`). They are kept through `_extras`.
 
     # Pass-through bag for unknown keys; kept on save so user-added fields survive.
     _extras: dict[str, Any] = field(default_factory=dict, repr=False)
@@ -115,29 +101,22 @@ class AppConfig:
         # Stamp the schema version on every fresh AppConfig so round-trips
         # match. The migration in load_config() bumps it on legacy files.
         self._extras.setdefault("config_schema_version", 10)
-        # names of fields the user has explicitly
-        # touched (TUI pitch keys, `woys pitch +2`, monitor toggle, ...).
-        # Migration legs that match `value == old_default` skip fields
-        # listed here -- so a user who deliberately set
-        # `output_latency_ms = 300` (the v0.6.x default) keeps that value
-        # after a schema bump. See `mark_override()` below.
+        # Names of fields the user has explicitly touched (TUI pitch keys, `woys pitch +2`,
+        # monitor toggle, ...). Migration legs that match `value == old_default` skip fields
+        # listed here, so a value someone chose on purpose survives a schema bump even if it
+        # equals an old default. See `mark_override()` below.
         self._extras.setdefault("_user_overrides", [])
 
 
-# --- ----------------------------------------------
-# Per-field sane-range / type validator table. Pre-fix `AppConfig(**fields_
-# in)` and `.vcprofile`'s `setattr` loop accepted any TOML value: a
-# `chunk_seconds = "fast"` crashed deep in `_run_loop`; a shared
-# `.vcprofile` with `chunk_seconds = -1` was a DoS. The contrast: the
-# engine hard-fails a bad `embedder` (engine.py:1567-1569). This table
-# extends that pattern to every user-tunable field with a numeric range.
+# Per-field sane-range / type validator table. Without it a `chunk_seconds = "fast"` in the
+# TOML would crash deep in `_run_loop`, and a shared `.vcprofile` with `chunk_seconds = -1`
+# would make woys unusable. Covers every user-tunable field with a numeric range.
 #
-# - `load_config` (TOML on disk, user-owned): on validation failure,
-#   warn to stderr and reset the field to the AppConfig default. The
-#   user keeps a working config; only the offending field is replaced.
-# - `vcprofile.import_profile` (untrusted artifact, can be downloaded):
-#   on validation failure, raise ValueError naming the field. Refuse
-#   the import entirely -- this is the project's primary threat class.
+# - `load_config` (TOML on disk, user-owned): on validation failure, warn to stderr and
+#   reset the field to the AppConfig default. The user keeps a working config; only the
+#   offending field is replaced.
+# - `vcprofile.import_profile` (untrusted artifact, can be downloaded): on validation
+#   failure, raise ValueError naming the field and refuse the import entirely.
 
 
 @dataclass(frozen=True)
@@ -337,15 +316,13 @@ def mark_override(cfg: AppConfig, *keys: str) -> None:
 def app_config_to_engine_config(cfg: AppConfig, *, rvc_model: Path | None = None) -> _EngineConfig:
     """The single AppConfig -> EngineConfig forwarding path.
 
-    this replaces three hand-written,
-    byte-drifting `EngineConfig(...)` blocks (`woys run`, `woys diag`,
-    `woys engine`). It iterates `USER_VISIBLE_ENGINE_FIELDS`, so a new
+    Used by `woys run`, `woys diag` and `woys engine`. It iterates `USER_VISIBLE_ENGINE_FIELDS`, so a new
     user-tunable field reaches every entry point by being added to that
     one tuple -- nothing else to edit.
 
     Before this, the two `cli.py` blocks silently omitted `mic_rate` /
     `sink_rate` while the TUI forwarded them, so `woys diag` / `woys engine`
-    ran 48 kHz defaults on non-48k hardware (F-01-04).
+    ran 48 kHz defaults on non-48k hardware.
 
     `rvc_model` is passed separately: it is Path-typed and resolved by the
     caller (an empty / missing path falls back to the engine's default).
@@ -365,26 +342,23 @@ def load_config(path: Path | None = None) -> AppConfig:
     options (sink_name, monitor, chunk_seconds, etc.) without having to read the
     source code first.
 
-    v0.6.8 - malformed TOML or unreadable file no longer crashes the app.
-    A clear message is printed to stderr and an in-memory `AppConfig()`
-    with EngineConfig-forwarded defaults is returned instead. The bad
-    file is left in place for the user to inspect / fix.
+    Malformed TOML or an unreadable file doesn't crash the app. A clear message is printed
+    to stderr and an in-memory `AppConfig()` with EngineConfig-forwarded defaults is
+    returned instead. The bad file is left in place for the user to inspect / fix.
 
-    `path` defaults to None and is resolved to the module-level CONFIG_FILE
-    at call time -- NOT captured as an import-time default arg. That keeps
-    CONFIG_FILE the single source of truth a caller (or a test) can redirect
-    by monkeypatching `tui.config.CONFIG_FILE`. A baked default arg silently
-    ignored that patch, so the test suite wrote the user's real config and
-    wiped saved profiles.
+    `path` defaults to None and is resolved to the module-level CONFIG_FILE at call time,
+    NOT captured as an import-time default arg. That keeps CONFIG_FILE the single source of
+    truth a caller (or a test) can redirect by monkeypatching `tui.config.CONFIG_FILE`. With
+    a baked default arg, a test run would write the user's real config and wipe saved
+    profiles.
     """
     if path is None:
         path = CONFIG_FILE
     if not path.exists():
         cfg = AppConfig()
-        # Read-only home / unwritable XDG dir → fall back to in-memory defaults.
-        # surface the failure to stderr instead of
-        # silently suppressing it. The user still gets a working in-memory
-        # config; they just also get told why settings won't persist.
+        # Read-only home / unwritable XDG dir → fall back to in-memory defaults and say so
+        # on stderr: the user still gets a working config and learns why settings won't
+        # persist.
         try:
             save_config(cfg, path)
         except OSError as e:
@@ -419,19 +393,13 @@ def load_config(path: Path | None = None) -> AppConfig:
     }
     fields_in: dict[str, Any] = {k: raw[k] for k in known if k in raw}
     extras = {k: v for k, v in raw.items() if k not in known}
-    # v0.7.0 - bump stale v0.6.x defaults so existing users get the latency
-    # win. Keyed off `config_schema_version`: absent / < 7 means the file
-    # was last written by v0.6.x or earlier. Each leg matches `value ==
+    # Bump stale defaults of old config files. Keyed off `config_schema_version`: absent / <
+    # 7 means the file was last written by v0.6.x or earlier. Each leg matches `value ==
     # old_default` and overwrites with the new default.
     #
-    # the pre-fix legs unconditionally
-    # clobbered every field whose value matched the old default -- so a
-    # user who *deliberately* pinned `output_latency_ms = 300` lost that
-    # value on upgrade. Each leg now consults `_user_overrides` (an
-    # opt-in list of field names persisted in the TOML) and skips fields
-    # the user has marked explicit. Legacy configs (pre-v0.14.x) ship
-    # without the list, so the empty-default behavior is identical to
-    # the pre-fix migration -- back-compat is intact.
+    # Each leg consults `_user_overrides` (a list of field names persisted in the TOML) and
+    # skips fields the user has marked explicit. Older configs have no such list, so every
+    # field that still holds an old default is migrated.
     schema_raw = extras.pop("config_schema_version", 0)
     if isinstance(schema_raw, int) and not isinstance(schema_raw, bool):
         schema = schema_raw
@@ -482,18 +450,14 @@ def load_config(path: Path | None = None) -> AppConfig:
             pdata[name] = new_value
             migrated = True
 
-    # ---- schema 0 → 7 - the original v0.7.0-rc1 latency-defaults bump.
+    # ---- schema 0 → 7: latency defaults.
     if schema < 7:
         # chunk_seconds 0.25 → engine default (mic-input wait, biggest lever).
         _maybe_bump("chunk_seconds", 0.25, _E.chunk_seconds)
-        # sola_search_ms 4.0 → 6.0 (v0.6.9 SOLA tuning that never propagated
-        # into existing configs because of the v0.6.8 forwarding gap).
+        # sola_search_ms 4.0 → 6.0.
         _maybe_bump("sola_search_ms", 4.0, _E.sola_search_ms)
-        # output_latency_ms 300 → engine default. The actual value is
-        # bumped again under schema 7→8 below; this is just the first
-        # leg of the migration so a user coming straight from v0.6.x
-        # with schema=0 on disk lands at the current default after the
-        # combined run, not on rc1's now-deprecated 80.
+        # output_latency_ms 300 → engine default. A config that comes straight from schema 0
+        # lands on the current default, not on an intermediate one.
         _maybe_bump("output_latency_ms", 300, _E.output_latency_ms)
         profiles = extras.get("profiles")
         if isinstance(profiles, dict):
@@ -503,23 +467,19 @@ def load_config(path: Path | None = None) -> AppConfig:
                 _maybe_bump_profile(pdata, "chunk_seconds", 0.25, _E.chunk_seconds)
                 _maybe_bump_profile(pdata, "output_latency_ms", 300, _E.output_latency_ms)
                 _maybe_bump_profile(pdata, "sola_search_ms", 4.0, _E.sola_search_ms)
-    # ---- schema 7 → 8 - v0.7.0-rc1's 80 ms output_latency was empirically
-    # too aggressive (user reported audible cut increase). rc2 bumped the
-    # default to 220 ms; users who landed on 80 via the rc1 migration
-    # get pulled forward. Note: the rc3 leg below cascades them on to 280.
+    # ---- schema 7 → 8: an output_latency_ms of 80 caused more audible cuts. Configs that
+    # still hold that old default move to 220, and the next leg takes them on to 280.
     if schema < 8:
-        _maybe_bump("output_latency_ms", 80, _E.output_latency_ms)  # rc3: 280
+        _maybe_bump("output_latency_ms", 80, _E.output_latency_ms)  # 280
         profiles = extras.get("profiles")
         if isinstance(profiles, dict):
             for pdata in profiles.values():
                 if not isinstance(pdata, dict):
                     continue
                 _maybe_bump_profile(pdata, "output_latency_ms", 80, _E.output_latency_ms)
-    # ---- schema 8 → 9 - v0.7.0-rc2's 220 ms was still audibly cutting in
-    # real-world Telegram VoIP testing. rc3 bumps to 280 ms (the last rung -
-    # 20 ms under the known-clean v0.6.x 300 ms default). Users who landed
-    # on 220 via the rc2 default get pulled forward; explicit non-default
-    # values (e.g. 250) are left alone.
+    # ---- schema 8 → 9: 220 ms still cut in real voice calls, so 280 ms is the default.
+    # Configs on the old default are pulled forward; explicit non-default values (e.g. 250)
+    # are left alone.
     if schema < 9:
         _maybe_bump("output_latency_ms", 220, _E.output_latency_ms)  # 280
         profiles = extras.get("profiles")
@@ -528,32 +488,20 @@ def load_config(path: Path | None = None) -> AppConfig:
                 if not isinstance(pdata, dict):
                     continue
                 _maybe_bump_profile(pdata, "output_latency_ms", 220, _E.output_latency_ms)
-    # ---- schema 9 → 10 - v0.7.0-rc4 audit
-    # found rc3's persistent cuts came from sources other than
-    # `output_latency_ms`. Two defaults bump and two new fields land.
+    # ---- schema 9 → 10: two defaults change and two new fields land.
     #
-    # `input_gate_dbfs` -55 → -75: the rc1+ default fired on intra-
-    # speech RMS dips, emitting full chunks of zeros that bypassed
-    # every downstream buffer. rc4 lowers the threshold to well
-    # below typical room ambient.
+    # `input_gate_dbfs` -55 → -75: the old threshold fired on RMS dips inside speech and
+    # emitted full chunks of zeros. -75 is well below typical room ambient.
     #
-    # `prefer_pw_cat` True → False: v0.6.7's documented per-quantum
-    # zero-gap pattern matches area 08's waveform evidence (sample-
-    # exact zeros, ~40 ms quantized) better than pacat's underrun
-    # pattern. rc1's "smaller chunks dodge the race" reasoning was
-    # not empirically backed.
+    # `prefer_pw_cat` True → False: pw-cat leaves zero-filled gaps (~40 ms, quantized)
+    # between bursty writes.
     #
-    # `input_gate_hysteresis_ms` and `input_gate_dbfs` were also added
-    # to AppConfig's forwarded field set this release; the migration
-    # that follows is the first time `prefer_pw_cat` lands in user
-    # configs at all (pre-rc4 it had no on-disk surface).
+    # `input_gate_hysteresis_ms` and `input_gate_dbfs` had no on-disk surface before this
+    # schema, so nothing else needs migrating.
     if schema < 10:
         _maybe_bump("input_gate_dbfs", -55.0, _E.input_gate_dbfs)  # -75.0
-        # `prefer_pw_cat` `is True` was the pre-fix check; _maybe_bump
-        # uses `==` which behaves identically for `bool` values
-        # (True == True, but also 1 == True). Tighten by an explicit
-        # type-and-value match so a hand-edited `prefer_pw_cat = 1`
-        # is not silently bumped.
+        # `is True` and not _maybe_bump, which uses `==` (1 == True): a hand-edited
+        # `prefer_pw_cat = 1` is not silently bumped.
         if (
             "prefer_pw_cat" not in user_overrides
             and isinstance(fields_in.get("prefer_pw_cat"), bool)
@@ -583,7 +531,7 @@ def load_config(path: Path | None = None) -> AppConfig:
     # it from `extras` to keep migration logic clear; putting it back
     # here is the canonical write surface.
     cfg._extras["_user_overrides"] = sorted(user_overrides)
-    # validate every gated field. Dataclasses
+    # Validate every gated field. Dataclasses
     # don't enforce annotations at runtime, so a hand-edited
     # `chunk_seconds = "fast"` lands here as `cfg.chunk_seconds = "fast"`
     # and would later crash deep in `_run_loop`. The validator names
@@ -591,7 +539,7 @@ def load_config(path: Path | None = None) -> AppConfig:
     _validate_appconfig(cfg, source=str(path))
     _validate_profiles(cfg, source=str(path))
     if migrated:
-        # announce the migration so a user who set
+        # Announce the migration so a user who set
         # a value and then sees it change has a paper trail. The notice
         # also explains how to opt out of future bumps for a given key.
         print(
@@ -616,27 +564,19 @@ def load_config(path: Path | None = None) -> AppConfig:
 
 _CONFIG_HEADER = b"""# woys config.toml -- managed by `woys` (the engine, TUI, CLI). Edit
 # any knob below; the next launch picks it up.
-# Earlier this file was written with zero comments,
-# so a user opening it for the first time had to grep the source
-# to figure out which fields existed and what they did.
 #
 # MANAGED keys -- do NOT hand-edit:
-#   config_schema_version    F-16-01 migration anchor.
-#                            The schema-migration code in load_config
-#                            relies on this value to decide whether
-#                            to bump stale defaults. If you change
-#                            it by hand to a higher value, the next
-#                            load thinks your file is already
-#                            current and skips migrations that
-#                            should have run.
-#   _user_overrides          F-16-01 explicit-override list. The
-#                            migration leaves fields named here
-#                            alone even when they match an old
-#                            default. Append a field name yourself
-#                            to pin its current value across future
-#                            schema bumps; otherwise the file
-#                            manages this list automatically when
-#                            you touch a knob via TUI keys / CLI.
+#   config_schema_version    Migration anchor. load_config uses it to
+#                            decide whether to bump stale defaults. If
+#                            you set it to a higher value, the next load
+#                            thinks your file is current and skips
+#                            migrations that should have run.
+#   _user_overrides          Fields named here are left alone by the
+#                            migration even when they match an old
+#                            default. Append a field name yourself to
+#                            pin its current value; otherwise the list
+#                            is managed automatically when you touch a
+#                            knob via TUI keys / CLI.
 #
 # Knob reference: see `docs/MODELS.md` (foundation weights),
 # `docs/INSTALL.md` (rates, sinks), and the inline comments in
@@ -647,16 +587,14 @@ _CONFIG_HEADER = b"""# woys config.toml -- managed by `woys` (the engine, TUI, C
 # Path: this file lives at $XDG_CONFIG_HOME/woys/config.toml
 # (typically ~/.config/woys/config.toml; $WOYS_CONFIG_DIR overrides). The directory is mode
 # 0700; the file is mode 0600 -- woys' tuning + model paths are
-# user-private by design (F-32-02 / commit-047).
+# user-private by design.
 
 """
 
 
 def save_config(cfg: AppConfig, path: Path | None = None) -> None:
-    # `path` resolves to CONFIG_FILE at call time (see load_config) so the
-    # module global stays the single, monkeypatchable source of truth -- a
-    # baked default arg here is what let `save_config(cfg)` write the user's
-    # real config from inside the test suite and wipe saved profiles.
+    # `path` resolves to CONFIG_FILE at call time (see load_config) so the module global
+    # stays the single, monkeypatchable source of truth.
     if path is None:
         path = CONFIG_FILE
     if cfg._load_error:
@@ -677,28 +615,17 @@ def save_config(cfg: AppConfig, path: Path | None = None) -> None:
         os.chmod(path.parent, 0o700)
     data = {k: v for k, v in asdict(cfg).items() if not k.startswith("_")}
     data.update(cfg._extras)
-    # Write atomically via .tmp + rename so a crash mid-write can't corrupt
-    # config. v0.6.8 - chmod 0600 (was inheriting umask 0644). Config can
-    # contain user paths and tuning that other local users have no business
-    # reading.
-    # v0.14.0 (area 6 / area 17 / C123 + C268): create file with mode 0600
-    # atomically via os.open(O_WRONLY|O_CREAT|O_EXCL, 0o600). Pre-v0.14.0
-    # `open(tmp, "wb")` created the file with default umask (typically
-    # 0644) and then `os.chmod(0o600)` ran AFTER -- a race window where
-    # another local user could read tunings + model paths before the
-    # restrictive mode landed. O_EXCL also rejects pre-existing tmp files
-    # (a stale .tmp from a crashed write would be an attack vector for
-    # symlink-replace; O_EXCL refuses to follow). Plus fsync before
-    # replace per C268 so power-loss-during-write doesn't corrupt config.
+    # Write atomically via .tmp + rename so a crash mid-write can't corrupt the config. Mode
+    # 0600, because it can contain user paths and tuning that other local users have no
+    # business reading. The file is created with that mode via
+    # os.open(O_WRONLY|O_CREAT|O_EXCL, 0o600): a chmod after open() would leave a race
+    # window where another local user could read it. O_EXCL also rejects pre-existing tmp
+    # files (a stale .tmp could be a planted symlink). Plus fsync before replace, so a power
+    # loss during the write doesn't corrupt the config.
     tmp = path.with_suffix(path.suffix + ".tmp")
-    # drop the
-    # `if tmp.exists(): tmp.unlink()` pre-step that pre-fix lived
-    # here. That was a classic TOCTOU dance: an attacker (or a
-    # crashed prior write that happened to be in flight) could
-    # land a symlink at `tmp` between the `.exists()` and the
-    # `.unlink()`. Just open with O_CREAT|O_EXCL and handle
-    # FileExistsError -- if a stale tmp is there, unlink under
-    # `O_NOFOLLOW`-safe semantics by retrying once.
+    # No `if tmp.exists(): tmp.unlink()` step here: someone could land a symlink at `tmp`
+    # between the two calls. Just open with O_CREAT|O_EXCL and handle FileExistsError: if a
+    # stale tmp is there, unlink it and retry once.
     try:
         fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError:
@@ -711,7 +638,7 @@ def save_config(cfg: AppConfig, path: Path | None = None) -> None:
         fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         with os.fdopen(fd, "wb") as f:
-            # write a discoverability
+            # Write a discoverability
             # header before the TOML body. tomli_w doesn't emit
             # comments natively; we prepend the comment block as raw
             # bytes and let tomli_w handle the data section.

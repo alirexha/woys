@@ -117,9 +117,8 @@ def _run_probe(
     """
     env = os.environ.copy()
     env["PYTHONPATH"] = f"{wt}/src:{wt}/src/server"
-    # F-merged-001 (v0.15.0) hard-fails on CUDA EP miss. For the
-    # benchmark we want CUDA; if the env doesn't have it, the failure
-    # is part of the data.
+    # Sessions hard-fail on a CUDA EP miss. For the benchmark we want CUDA; if the env
+    # doesn't have it, the failure is part of the data.
     cmd = [
         str(venv_python),
         str(probe_script),
@@ -401,9 +400,8 @@ def realtime_soak(
     source so the engine sees it as live mic input; run `woys engine
     <duration_s>` and capture stats at the end.
 
-    NOTE: this disturbs the user's audio for the duration. The
-    orchestrator only invokes this when explicitly requested via
-    --realtime-soak-tag. v0.15.0 only (HEAD).
+    NOTE: this disturbs the machine's audio for the duration. Only runs when explicitly
+    requested via --realtime-soak-tag.
 
     Implementation: we don't actually loop a WAV through PipeWire here.
     Instead we run `woys engine <duration_s>` and let the engine read
@@ -472,8 +470,8 @@ def render_html_report(
 
     Chart selection: one chart per metric (cold start, latency p50,
     latency p95, throughput, per-stage breakdown, VRAM peak, RSS
-    peak, threads, FD count). Each chart shows v_early → v0.14.3 →
-    v0.15.0 with bars; missing tags are rendered as a labelled gap.
+    peak, threads, FD count). Each chart shows one bar per
+    version; missing tags are rendered as a labelled gap.
     """
     import matplotlib
 
@@ -787,8 +785,8 @@ code {background: #f0f0f0; padding: 1px 4px; border-radius: 3px;}
         "    --tags v0.8.0 v0.14.3 HEAD \\\n"
         "    --reps 3 --warmup 8 --measure 40 \\\n"
         f"    --wav {bench.get('wav_path', 'tests/fixtures/auto_sweep_input.wav')} \\\n"
-        "    --out-json docs/benchmark-v0.x-to-v0.15.json \\\n"
-        "    --out-html docs/benchmark-v0.x-to-v0.15.html\n"
+        "    --out-json docs/benchmark.json \\\n"
+        "    --out-html docs/benchmark.html\n"
         "</pre>\n"
     )
     html_chunks.append("</body></html>\n")
@@ -813,12 +811,12 @@ def main() -> int:
     ap.add_argument(
         "--out-json",
         type=Path,
-        default=REPO_ROOT / "docs" / "benchmark-v0.x-to-v0.15.json",
+        default=REPO_ROOT / "docs" / "benchmark.json",
     )
     ap.add_argument(
         "--out-html",
         type=Path,
-        default=REPO_ROOT / "docs" / "benchmark-v0.x-to-v0.15.html",
+        default=REPO_ROOT / "docs" / "benchmark.html",
     )
     ap.add_argument(
         "--realtime-soak-tag",
@@ -942,42 +940,20 @@ def main() -> int:
     except Exception:
         pass
     # HEAD note.
-    notes.setdefault("HEAD", "hardening branch tip (post-080 hardening)")
+    notes.setdefault("HEAD", "current checkout")
     bench["per_version_notes"] = notes
 
-    # Version-selection rationale (default text for the 3-anchor sweep).
+    # Why these versions (default text for three tags).
     bench["version_rationale"] = (
-        "<p>This report compares <b>3 architectural milestones</b>, not 6 "
-        "evenly-spaced versions. The rationale for each pick:</p>\n"
-        "<ul>\n"
-        "<li><b>v0.7.0</b> — earliest tag in the repo (predates the "
-        "post-v0.6.0 rename); first major release with the SOLA crossfade "
-        "in its current shape. Selected as the 'earliest still-running' "
-        "anchor; v0.6.x predates the rename and has different module names, "
-        "v0.5.x predates the project entirely. v0.7.0 ran cleanly on the "
-        "current Python 3.11 + ORT venv.</li>\n"
-        "<li><b>v0.14.3</b> — pre-audit 'good but rough' baseline. The last "
-        "release before the current review cycle started. v0.14.0 was "
-        "the previous review-driven release; v0.14.1-3 were "
-        "the RNNoise-chain stabilisation iterations (LESSONS §44-46). "
-        "v0.14.3 is the rollback-stable post-RNNoise tip.</li>\n"
-        "<li><b>HEAD</b> — current branch (<code>hardening</code>, "
-        "post-commit-080). The release-candidate state.</li>\n"
-        "</ul>\n"
-        "<p>Versions <i>not</i> selected and why: v0.8.0 / v0.10.0 / "
-        "v0.11.0 / v0.13.x are perf-and-stability milestones (clock-lock, "
-        "RNNoise, synthetic harness) but adding them turns 'compare review "
-        "cycles' into a feature-history trace. v0.12.4 is the chunk_seconds "
-        "default-flip release whose perf trade-off is documented in the project notes / "
-        "LESSONS §42, but its delta vs v0.14.3 is captured in those docs "
-        "more honestly than a synthetic-WAV benchmark can pick up.</p>\n"
+        "<p>This report compares three versions: <b>v0.7.0</b>, the oldest tag that "
+        "runs with the current module names, <b>v0.14.3</b>, and <b>HEAD</b>, the "
+        "current checkout.</p>\n"
     )
 
     # Caveats: things a future reader needs to know to interpret the numbers.
     bench["caveats"] = [
         "<b>chunk_seconds default differs by version.</b> v0.7.0 uses 0.15 "
-        "(set by the v0.7.0-rc5 sweep); v0.14.3 / HEAD use 0.25 (set by the "
-        "v0.12.4 listener A/B). Per-call latency comparisons therefore reflect "
+        "and v0.14.3 / HEAD use 0.25. Per-call latency comparisons therefore reflect "
         "BOTH inference cost AND chunk size. The fairer cross-version measure "
         "is the per-stage cv/rmvpe/rvc breakdown, which is rate-independent.",
         "<b>Synthetic WAV input.</b> The benchmark feeds "
@@ -985,8 +961,8 @@ def main() -> int:
         "16/48 kHz test fixture) through the streaming pipeline. This drives "
         "every stage but is not the same content as real voice — RMVPE pitch "
         "extraction and SOLA fall_back behaviour depend on input characteristics. "
-        "For voice-content-specific behaviour, see the per-commit SOLA A/B "
-        "harnesses (commit-077.md / commit-078.md / commit-079.md / commit-080.md).",
+        "For voice-content-specific behaviour, see "
+        "<code>scripts/sola_ab_harness.py</code>.",
         "<b>Offline inference loop, not realtime.</b> "
         "<code>_process_streaming_16k</code> is called in a tight loop with "
         "no PipeWire, no resamplers on the I/O sides, no SOLA writer to a "
@@ -1000,7 +976,7 @@ def main() -> int:
         "Cross-version comparisons here use the same model so engine "
         "architectural changes are the visible variable.",
         "<b>Reuses current Python venv.</b> All 3 versions import against the "
-        "v0.15.0 venv's installed dependencies (onnxruntime, soxr, numpy, etc.). "
+        "current venv's installed dependencies (onnxruntime, soxr, numpy, etc.). "
         "If a version's pinned deps differ materially from current, that "
         "version's behaviour here reflects current dep versions, not the "
         "dep versions it shipped against. None of the 3 versions in this sweep "
@@ -1013,34 +989,14 @@ def main() -> int:
         "bounds. Smaller deltas should be treated as noise.",
     ]
 
-    # Realtime soak deferral explanation.
+    # Say why there are no realtime numbers.
     if not args.realtime_soak_tag:
         bench["realtime_soak_deferral"] = (
-            "<p>The user prompt scoped a 5-minute realtime soak on v0.15.0 to "
-            "capture xrun / dropped-chunk / SOLA-fallback-rate / jitter "
-            "metrics under live PipeWire pressure. The honest answer is that "
-            "<b>this benchmark did not run a soak</b>, for the reason "
-            "documented below:</p>"
-            "<p>A meaningful realtime soak requires real audio flowing through "
-            "the engine for the duration. <code>woys engine</code> reads from "
-            "the system default mic; without a live audio source, the input is "
-            "silence, which the engine's input-gate zeros entirely, bypassing "
-            "the inference path and producing no meaningful soak data. Driving "
-            "audio in via a PipeWire null-source loopback would mimic real "
-            "load, but configuring null-source / module-loopback / "
-            "set-default-source on the user's daily-driver desktop has a "
-            "non-trivial chance of breaking system audio (LESSONS §46 documents "
-            "the v0.14.2 incident where a PipeWire conf change passed all CI "
-            "and broke YouTube + speakers in production, requiring a reboot to "
-            "recover).</p>"
-            "<p>The measure-or-omit policy applies: rather than fabricate "
-            "soak numbers from a silence-only run, this report omits them and "
-            "names the missing measurement explicitly. The harness's "
-            "<code>--realtime-soak-tag</code> entry point is wired and ready; "
-            "re-run with <code>--realtime-soak-tag HEAD "
-            "--realtime-soak-seconds 300</code> once a safe audio-injection "
-            "path is configured (e.g. a dedicated PipeWire sandbox or the user "
-            "actively speaking into the mic for 5 minutes).</p>"
+            "<p>This benchmark did not run a realtime soak. A soak needs real audio "
+            "for its whole duration: <code>woys engine</code> reads from the system "
+            "default mic, and the input gate drops silence before inference. To "
+            "run one, pass <code>--realtime-soak-tag HEAD "
+            "--realtime-soak-seconds 300</code> and speak into the mic.</p>"
         )
 
     # Aggregate + render.

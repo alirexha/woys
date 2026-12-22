@@ -39,16 +39,14 @@ NDArrayF32 = npt.NDArray[np.float32]
 
 @dataclass
 class _SwapRequest:
-    """a single queued model-swap with a
+    """A single queued model-swap with a
     per-call completion event. The TUI / socket caller holds the
     `completion` event after `request_model_swap()` returns and waits
     on IT specifically (not a shared broadcast Event) so two rapid
     swaps cannot collapse into one false-done.
 
-    `error` is set by `_maybe_swap_model` when the swap fails (e.g.,
-    subprocess InferenceError) so the caller can distinguish "done"
-    from "failed". Pre-fix the single broadcast Event had no way to
-    convey failure.
+    `error` is set by `_maybe_swap_model` when the swap fails (e.g., subprocess
+    InferenceError) so the caller can distinguish "done" from "failed".
     """
 
     target: Path
@@ -95,20 +93,19 @@ class _ModelSwapMixin:
         def _enqueue_chunk(self, payload: bytes) -> None: ...
 
     def _ensure_sessions(self) -> None:
-        # v0.3.0: prefer fp16 variants if present next to the fp32 file. fp16
-        # rmvpe halves its VRAM footprint with no measurable pitch-detection
-        # quality loss (validated v0.2.0). fp16 contentvec, by contrast, has
-        # cosine sim 0.75 vs fp32 - only auto-promoted if explicitly requested.
+        # Prefer fp16 variants if present next to the fp32 file. fp16 rmvpe halves its VRAM
+        # footprint with no measurable pitch-detection quality loss. fp16 contentvec, by
+        # contrast, has cosine sim 0.75 vs fp32, so it is only used if explicitly requested.
         cv_path = self._auto_pick_fp16(self.cfg.contentvec_model, allow=False)
         rmvpe_path = self._auto_pick_fp16(self.cfg.rmvpe_model, allow=True)
         rvc_path = Path(self.cfg.rvc_model)
 
-        # fail with a
+        # Fail with a
         # clear, typed error naming the missing file AND a remediation
         # command, *before* handing the path to ONNX Runtime (which
         # otherwise raises an opaque ORT-internal exception far from
         # the cause). This also makes the top-level traceback guard
-        # (F-merged-022) a clean typed catch rather than an error-
+        # a clean typed catch rather than an error-
         # string heuristic. Only paths whose session still needs
         # loading are checked, so an already-loaded session is
         # unaffected.
@@ -162,12 +159,12 @@ class _ModelSwapMixin:
             self._is_half = self._rvc.get_inputs()[0].type != "tensor(float)"
             self._rvc_output_sr = self._cached_rvc_sr(Path(self.cfg.rvc_model))
 
-        # v0.8.1: snapshot TRT init status from the module-level
+        # Snapshot TRT init status from the module-level
         # tracker into stats, so woys diag can show which sessions
         # actually got TRT EP and which fell back to CUDA.
         self.stats.trt_active_for = dict(_TRT_ACTIVE_PER_SESSION)
         self.stats.trt_init_errors = dict(_TRT_INIT_ERRORS)
-        # record whether any model session
+        # Record whether any model session
         # bound CPU-only. Only reachable through the test-only
         # cfg.allow_cpu_fallback -- otherwise `_make_session` raises
         # CpuFallbackError above. Printed by `woys diag`.
@@ -175,13 +172,11 @@ class _ModelSwapMixin:
             _session_is_cpu_only(s) for s in (self._cv, self._rmvpe, self._rvc) if s is not None
         )
 
-        # Resolve embedder mode. v0.8.0 removed the fairseq path - only "onnx"
-        # is supported. Any non-"onnx" value in config is reported and the
-        # engine falls back to onnx (so old config.toml files don't crash).
+        # Resolve embedder mode. Only "onnx" is supported. Any other value in config is
+        # reported and the engine falls back to onnx (so old config.toml files don't crash).
         if self.cfg.embedder != "onnx":
             msg = (
-                f"unknown embedder {self.cfg.embedder!r}; v0.8.0 only supports "
-                f'"onnx". Falling back.'
+                f'unknown embedder {self.cfg.embedder!r}; woys only supports "onnx". Falling back.'
             )
             print(f"[engine] {msg}")
             self.record_error(msg)
@@ -237,13 +232,9 @@ class _ModelSwapMixin:
         try:
             out = self._rvc.run(["audio"], feed)[0]
         except Exception as e:
-            # re-raise -- do NOT silently
-            # return 16 kHz. CX2 corrected the original "nono variant"
-            # framing: `_infer` builds an *identical* pitch-bearing feed
-            # dict, so a genuinely pitchless model would crash there on
-            # every chunk -- it cannot produce the silent-chipmunk symptom.
-            # The realistic trigger is a transient GPU/cuDNN/shape error on
-            # the cold first pass, where swallowing and assuming 16 kHz
+            # Re-raise -- do NOT silently return 16 kHz. The realistic
+            # trigger is a transient GPU/cuDNN/shape error on the cold
+            # first pass, where swallowing and assuming 16 kHz
             # poisons `_rvc_sr_cache` forever and plays the whole session
             # ~16 semitones off with no `last_error` and no counter.
             raise RuntimeError(
@@ -259,7 +250,7 @@ class _ModelSwapMixin:
         for sr in (16_000, 22_050, 24_000, 32_000, 40_000, 44_100, 48_000):
             if abs(n_out - sr) < sr * 0.05:
                 return sr
-        # an unrecognised rate is a second silent
+        # An unrecognised rate is a second silent
         # guess -- raise instead of treating the raw sample count as Hz.
         raise RuntimeError(
             f"RVC model probe produced {n_out} samples for a 1 s input, which "
@@ -321,10 +312,8 @@ class _ModelSwapMixin:
         ~600 ms per voice on RTX 2070; subsequent swaps to any of those
         voices are pointer swaps (~10 ms total).
 
-        B61 / perf-007: caps voice_paths at `session_pool_size`. Pre-v0.8.0
-        we walked every voice in the dir even though only the last
-        `pool_size` survive eviction - so voices 1..N-pool_size were
-        warmed and immediately discarded. Wasted startup time.
+        Caps voice_paths at `session_pool_size`: only the last `pool_size` voices survive
+        eviction, so warming more would waste startup time.
         """
         if voice_paths is None:
             foundations = {
@@ -334,9 +323,8 @@ class _ModelSwapMixin:
                 "hubert_base.onnx",
             }  # fmt: skip
             voice_paths = sorted(p for p in MODELS_DIR.glob("*.onnx") if p.name not in foundations)
-        # B61: only warm what fits in the pool. The first N entries (alphabetical)
-        # are the ones the user is most likely to land on - bias toward retaining
-        # the deterministic prefix.
+        # Only warm what fits in the pool: the first N entries (alphabetical), so the choice
+        # is predictable.
         cap = self.cfg.session_pool_size
         if len(voice_paths) > cap:
             print(
@@ -369,40 +357,26 @@ class _ModelSwapMixin:
         `_SwapRequest`. The caller waits on `req.completion` and reads
         `req.error` to distinguish "done" from "failed".
 
-        pre-fix this
-        method overwrote a single `_pending_model_swap` slot and
-        cleared a SHARED `_swap_done` Event -- two rapid swaps
-        collapsed (the second overwrote the first; voice A was
-        silently dropped) and the broadcast `_swap_done.set()`
-        released all waiters when only one swap had applied. Defeated
-        B5/corr-003.
+        Each request has its own event. With one shared slot and event, two rapid swaps
+        would collapse into one and both callers would be told "done".
 
-        Post-fix every request lands as its own `_SwapRequest` in
-        `self._swap_queue`. F-13-12: if the engine is stopped (or
-        stopping) when this is called, the event is resolved
-        immediately so the caller never parks.
+        Every request lands as its own `_SwapRequest` in `self._swap_queue`. If the engine
+        is stopped (or stopping) when this is called, the event is resolved immediately so
+        the caller never parks.
 
-        the return type widened
-        from `threading.Event` to `_SwapRequest` so swap *failures*
-        also have a single read site. `_maybe_swap_model` sets
-        `req.error` before resolving the event; callers (the TUI's
-        MODEL / PROFILE handlers, `_apply_profile_named`,
-        `action_cycle_profile`) check `req.error` after `req.
-        completion.wait(...)` and route a failure to
-        `engine.record_error()`. Pre-fix the failure landed only in
-        the JobRegistry status_line via the worker's bare-exception
-        path, and the TUI never polled its own jobs -- so a swap to
-        a corrupted ONNX or a `subprocess swap failed` cascade
-        recorded "OK job=... model=...", parked the UI on "loading
-        X..." for 10 s, then resumed with the old voice still in
-        place. No banner, no toast.
+        Returns a `_SwapRequest` so swap *failures* also have a single read site.
+        `_maybe_swap_model` sets `req.error` before resolving the event; callers (the TUI's
+        MODEL / PROFILE handlers, `_apply_profile_named`, `action_cycle_profile`) check
+        `req.error` after `req.completion.wait(...)` and route a failure to
+        `engine.record_error()`, so a swap to a corrupted ONNX is shown instead of silently
+        keeping the old voice.
         """
         req = _SwapRequest(target=Path(path))
         with self._swap_lock:
             # `_stop_event` covers an engine that stopped itself (or is
             # mid-stop): its loop is gone and nothing drains the queue.
             if self._stopped or self._stop_event.is_set():
-                # F-13-12: a STOPPED engine cannot drain the queue --
+                # A STOPPED engine cannot drain the queue --
                 # resolve the event immediately so callers don't park
                 # for the full 10 s JobRegistry timeout. A never-
                 # started engine still queues (used by tests +
@@ -413,7 +387,7 @@ class _ModelSwapMixin:
                 return req
             self._swap_queue.put(req)
             self._outstanding_swaps.append(req)
-        # also signal the preloader
+        # Also signal the preloader
         # to prime the pool cache so the worker hits a cache-hit on
         # the chunk-boundary swap. Best-effort -- queue.put never
         # blocks because the queue is unbounded; if the preloader
@@ -428,10 +402,8 @@ class _ModelSwapMixin:
         each in order. Called from `_run_loop` at the top of each
         chunk.
 
-        pre-fix the single-slot pattern collapsed
-        rapid swaps. Post-fix every queued `_SwapRequest` is applied
-        in order; each completion event fires when ITS swap finishes
-        (not the broadcast Event of the pre-fix code)."""
+        Every queued `_SwapRequest` is applied in order; each completion event fires when
+        ITS swap finishes."""
         requests: list[_SwapRequest] = []
         with self._swap_lock:
             while True:
@@ -461,11 +433,9 @@ class _ModelSwapMixin:
         completion event. Failures are recorded on `req.error`; the
         event is set regardless so the caller never parks.
 
-        Extracted from the legacy `_maybe_swap_model` body so each
-        queued swap gets the same treatment (SOLA flush + writer
-        drain + session reset). For multi-swap drains the SOLA flush
-        happens per-swap -- the user requested each one and each
-        deserves a clean transition."""
+        Each queued swap gets the same treatment (SOLA flush + writer drain + session
+        reset). With several swaps in the queue the SOLA flush happens per swap, so each one
+        is a clean transition."""
         target = req.target
         resampler_out_was_flushed = False
         if self._sola is not None:
@@ -479,7 +449,7 @@ class _ModelSwapMixin:
                     if full.size > 0:
                         self._enqueue_chunk(self._to_sink_bytes(full))
 
-        # B10 / corr-005: wait for the writer queue to drain before swapping
+        # Wait for the writer queue to drain before swapping
         # the model. Without this barrier, OLD-rate audio sitting in the
         # queue (up to ~2 s worth at queue_size=8 + chunk_seconds=0.25)
         # plays AFTER the swap completes - user hears the old voice for
@@ -490,13 +460,10 @@ class _ModelSwapMixin:
             while time.perf_counter() < drain_deadline and not self._writer_queue.empty():
                 time.sleep(0.005)
 
-        # v0.8.0 - subprocess swap path. Child owns the session pool;
-        # tell it to swap, wait for the new RVC sample-rate response,
-        # then rebuild the output resampler in the parent if the rate
-        # changed. On InferenceError (child died, swap timed out) we
-        # used to silently `return` and let the engine continue running
-        # in a state where every chunk drops (B6 / corr-004). Now: stop
-        # the engine cleanly and surface the error to the TUI.
+        # Subprocess swap path. Child owns the session pool; tell it to swap, wait for the
+        # new RVC sample-rate response, then rebuild the output resampler in the parent if
+        # the rate changed. On InferenceError (child died, swap timed out) every later chunk
+        # would be dropped, so stop the engine cleanly and surface the error to the TUI.
         if self._inf_client is not None:
             from audio.inference_client import InferenceError
 
@@ -504,15 +471,11 @@ class _ModelSwapMixin:
                 new_sr, new_is_half = self._inf_client.swap_model(target)
                 self.cfg.rvc_model = target
                 self._is_half = new_is_half
-                # v0.14.0 (C002): rebuild the resampler if rate changed OR
-                # if the SOLA flush above finalized the existing soxr stream.
-                # Same-rate swap with a non-identity stream pre-v0.14.0
-                # crashed the engine on the next chunk.
-                # ~5 ms cold-fade-in
-                # masks the soxr filter-warmup transient when the rebuild
-                # lands inside live audio (model swap). 5 ms at sink_rate
-                # = sink_rate // 200; below the ~10 ms perception window
-                # for amplitude steps.
+                # Rebuild the resampler if rate changed OR if the SOLA flush above finalized
+                # the existing soxr stream: a finalized stream would crash the engine on the
+                # next chunk. A ~5 ms cold-fade-in masks the soxr filter-warmup transient
+                # when the rebuild lands inside live audio (model swap). 5 ms at sink_rate =
+                # sink_rate // 200; below the ~10 ms perception window for amplitude steps.
                 if new_sr != self._rvc_output_sr or resampler_out_was_flushed:
                     self._resampler_out = _StreamResampler(
                         new_sr,
@@ -526,7 +489,7 @@ class _ModelSwapMixin:
                 self._resolve_swap(req)
                 return
             except InferenceError as e:
-                # B6 / corr-004: do NOT silently fall through. The in-process
+                # Do NOT silently fall through. The in-process
                 # _rvc isn't loaded in subprocess mode, so the legacy path
                 # would fail every chunk. Better to stop and surface the
                 # error than serve silence indefinitely.
@@ -541,7 +504,7 @@ class _ModelSwapMixin:
 
         # Legacy in-process path. Existing _cv (contentvec) and _rmvpe
         # stay - they're foundation models, not voice-specific.
-        # v0.5.0: pool-cached. Cache hit ≈ 10 ms; cache miss ≈ 600 ms.
+        # Pool-cached. Cache hit ≈ 10 ms; cache miss ≈ 600 ms.
         # A model that fails to load or probe (corrupt / incompatible
         # export, file gone) must not crash the engine: keep the old
         # voice, report the failure on the request, and only point
@@ -572,16 +535,10 @@ class _ModelSwapMixin:
             self._resolve_swap(req)
             return
         self.cfg.rvc_model = target
-        # v0.6.7 - rebuild the output resampler if the new model has a
-        # different native rate. Identity ratios (e.g. 16k -> 16k -> 48k
-        # stays the same) won't reset state, so swaps between same-rate
-        # voices used to skip the rebuild.
-        # v0.14.0 (C002): also rebuild when the SOLA flush above finalized
-        # the existing soxr stream (`last=True`). Without this, a same-rate
-        # swap left a finalized stream in place and the next chunk raised
-        # `RuntimeError: Input after last input` from soxr, killing engine.
-        # cold-fade-in (see subprocess
-        # branch above for rationale). 5 ms at sink_rate.
+        # Rebuild the output resampler if the new model has a different native rate, or when
+        # the SOLA flush above finalized the existing soxr stream (`last=True`): the next
+        # chunk would raise `RuntimeError: Input after last input` from soxr and kill the
+        # engine. Cold-fade-in: see the subprocess branch above. 5 ms at sink_rate.
         if new_sr != self._rvc_output_sr or resampler_out_was_flushed:
             self._resampler_out = _StreamResampler(
                 new_sr,
@@ -590,7 +547,7 @@ class _ModelSwapMixin:
             )
         self._rvc_output_sr = new_sr
         self.reset_streaming_state()
-        # B5: signal "swap complete" AFTER all the work. TUI poll sites
+        # Signal "swap complete" AFTER all the work. TUI poll sites
         # waiting on the per-call event now correctly observe done-state.
         self._resolve_swap(req)
 
@@ -621,21 +578,18 @@ class _ModelSwapMixin:
                 req.completion.set()
 
     def _swap_preloader_loop(self) -> None:
-        """daemon thread that
+        """Daemon thread that
         primes the `_rvc_pool` cache for every queued swap target.
 
-        Pre-fix the engine worker called
-        `self._rvc_pool.get_or_create(target)` on the hot path. On a
-        cache miss that costs ~600 ms (model load + cuDNN tune) --
-        the engine isn't reading the mic, the writer queue drains,
-        the user hears a glitch.
+        A cache miss in `self._rvc_pool.get_or_create(target)` costs ~600 ms (model load +
+        cuDNN tune). On the engine worker's hot path that would stop the mic reads, drain
+        the writer queue and cause an audible glitch.
 
-        Post-fix this thread drains `_swap_preload_queue` and calls
-        `get_or_create` itself. `RvcSessionPool.get_or_create` builds
-        OUTSIDE its internal lock, so this thread's call doesn't
-        block a concurrent worker call. By the time the worker
-        reaches `_apply_one_swap` at the chunk boundary, the cache
-        is warm and its `get_or_create` is a ~10 ms cache-hit.
+        This thread drains `_swap_preload_queue` and calls `get_or_create` itself.
+        `RvcSessionPool.get_or_create` builds OUTSIDE its internal lock, so this thread's
+        call doesn't block a concurrent worker call. By the time the worker reaches
+        `_apply_one_swap` at the chunk boundary, the cache is warm and its `get_or_create`
+        is a ~10 ms cache-hit.
 
         Failures (FileNotFound, ORT errors) are swallowed here -- the
         engine worker will hit the same failure at the chunk boundary

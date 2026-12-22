@@ -1,18 +1,17 @@
 #!/usr/bin/env python
-"""SOLA A/B harness -- runs an input WAV through `SOLAStream` chunk by
-chunk, optionally with the pre-F-07-03 loop reference monkey-patched
-in, and writes the output WAVs side-by-side so the maintainer can flip
-between them in his audio player.
+"""SOLA A/B harness: runs an input WAV through `SOLAStream` chunk by chunk, optionally with
+the loop-based reference patched in, and writes the output WAVs side-by-side so you can
+compare them in an audio player.
 
 Usage:
     .venv/bin/python scripts/sola_ab_harness.py INPUT.wav OUT_DIR [options]
 
 Outputs:
-    OUT_DIR/A_vectorised.wav   -- production `_best_offset` (default)
-    OUT_DIR/B_loop_reference.wav  -- pre-F-07-03 reference (--ab)
-    OUT_DIR/diff_abs.wav       -- |A - B| amplified 100x (--ab + --diff)
+  OUT_DIR/A_vectorised.wav   -- production `_best_offset` (default)
+  OUT_DIR/B_loop_reference.wav  -- loop-based reference (--ab)
+  OUT_DIR/diff_abs.wav       -- |A - B| amplified 100x (--ab + --diff)
 
-Quick null-listener test:
+Quick null test:
     .venv/bin/python scripts/sola_ab_harness.py my_voice.wav /tmp/ab --ab --diff
     paplay /tmp/ab/A_vectorised.wav
     paplay /tmp/ab/B_loop_reference.wav   # should be perceptually identical
@@ -69,11 +68,9 @@ def _run_sola(
     """Stream `audio` through a fresh `SOLAStream`. Returns
     `(output, fallback_count)`.
 
-    `use_loop_reference=True` flips `_best_offset` to the pre-F-07-03
-    loop reference (commit-077 A/B).
-    `use_legacy_fade=True` flips `_USE_EQUAL_POWER_ON_FALLBACK` to
-    `False` so the fall_back branch uses the pre-F-31-04 equal-gain
-    Hann pair (commit-078 A/B). The two flags compose.
+    `use_loop_reference=True` flips `_best_offset` to the loop-based reference.
+    `use_legacy_fade=True` flips `_USE_EQUAL_POWER_ON_FALLBACK` to `False` so the fall_back
+    branch uses the equal-gain Hann pair. The two flags compose.
     """
     from audio import sola
 
@@ -86,15 +83,14 @@ def _run_sola(
         raise ValueError("chunk_seconds too small")
     feed_len = chunk_n + cf + search
 
-    # F-07-03 reference path: monkey-patch the production
-    # `_best_offset` symbol back to the loop reference for this run
-    # only. SOLAStream.process imports it from module scope, so this
+    # Reference path: monkey-patch the production `_best_offset` symbol to the loop
+    # reference for this run only. SOLAStream.process imports it from module scope, so this
     # is enough to flip the implementation.
     original_best = sola._best_offset
     if use_loop_reference:
         sola._best_offset = sola._best_offset_loop_reference  # type: ignore[assignment]
-    # F-31-04 legacy-fade path: flip the module-level toggle so the
-    # fall_back branch uses the pre-fix equal-gain pair.
+    # Legacy-fade path: flip the module-level toggle so the fall_back branch uses the
+    # equal-gain pair.
     original_flag = sola._USE_EQUAL_POWER_ON_FALLBACK
     if use_legacy_fade:
         sola._USE_EQUAL_POWER_ON_FALLBACK = False
@@ -152,18 +148,16 @@ def _run_sola_per_chunk_noise(
     use_legacy_fade: bool,
     seed: int = 42,
 ) -> tuple[np.ndarray, int]:
-    """Feed `SOLAStream.process()` independent white-noise buffers
-    every chunk. This bypasses the normal sliding-window feed --
-    where prev_tail and head share input samples and correlate at 1
-    by construction -- so the fall_back branch fires on EVERY chunk
-    after the first. Used by the `--per-chunk-noise` mode for an
-    aggressive F-31-04 stress test.
+    """Feed `SOLAStream.process()` independent white-noise buffers every chunk. This
+    bypasses the normal sliding-window feed, where prev_tail and head share input samples
+    and correlate at 1 by construction, so the fall_back branch fires on EVERY chunk after
+    the first. Used by the `--per-chunk-noise` mode as a stress test of the equal-power
+    fade.
 
-    The normal `_run_sola` path is correct for everything else
-    (vectorisation null-listener, real-WAV throughput, the
-    synthetic-fricatives realistic mode). Only F-31-04's equal-power
-    branch needs per-chunk independent buffers to be exercised
-    offline without running the actual model.
+    The normal `_run_sola` path is correct for everything else (comparing the two
+    implementations, real-WAV throughput, the synthetic-fricatives realistic mode). Only the
+    equal-power branch needs per-chunk independent buffers to be exercised offline without
+    running the actual model.
     """
     from audio import sola
 
@@ -200,9 +194,8 @@ def _run_sola_per_chunk_noise(
 def _gen_synthetic_fricatives(
     rate: int, duration_s: float, *, chunk_seconds: float = 0.25, seed: int = 42
 ) -> np.ndarray:
-    """Build a vowel-fricative-vowel-fricative-... pattern so SOLA's
-    `fall_back` branch actually fires, exercising the F-31-04
-    equal-power crossfade.
+    """Build a vowel-fricative-vowel-fricative-... pattern so SOLA's `fall_back` branch
+    actually fires, exercising the equal-power crossfade.
 
     The phoneme boundary must land *inside* SOLA's prev_tail /
     head correlation window for `_best_offset` to drop below the
@@ -213,11 +206,9 @@ def _gen_synthetic_fricatives(
     transition at sample `cf // 2` of every chunk falls in the
     middle of the prev_tail window.
 
-    Fricatives are band-pass white noise centred ~4 kHz (a `/s/`-
-    like profile); vowels are the same 150 Hz triangle as
-    `_gen_synthetic_voice`. With the default chunk_seconds=0.25 +
-    rate=16 kHz, this produces a fall_back every chunk past the
-    first (an aggressive exercise of the F-31-04 fade branch).
+    Fricatives are band-pass white noise centred ~4 kHz (a `/s/`-like profile); vowels are
+    the same 150 Hz triangle as `_gen_synthetic_voice`. With the default chunk_seconds=0.25
+    + rate=16 kHz, this produces a fall_back every chunk past the first.
     """
     from scipy import signal as sps
 
@@ -284,22 +275,22 @@ def main() -> int:
         "--chunk-seconds",
         type=float,
         default=0.25,
-        help="chunk size fed to SOLAStream (default 0.25 -- engine default since v0.12.4)",
+        help="chunk size fed to SOLAStream (default 0.25, the engine default)",
     )
     ap.add_argument(
         "--ab",
         action="store_true",
-        help="also run with `_best_offset_loop_reference` patched in and write B_loop_reference.wav (commit-077 A/B)",
+        help="also run with `_best_offset_loop_reference` patched in and write B_loop_reference.wav",
     )
     ap.add_argument(
         "--legacy-fade",
         action="store_true",
-        help="run a B with the pre-F-31-04 equal-gain Hann fade on the fall_back branch and write B_legacy_fade.wav (commit-078 A/B); composes with --ab",
+        help="run a B with the equal-gain Hann fade on the fall_back branch and write B_legacy_fade.wav; composes with --ab",
     )
     ap.add_argument(
         "--diff",
         action="store_true",
-        help="(implies --ab) also write `diff_abs.wav` = |A - B| x 100 for visual / aural verification of the null-listener claim",
+        help="(implies --ab) also write `diff_abs.wav` = |A - B| x 100 for visual / aural comparison",
     )
     ap.add_argument(
         "--synthetic",
@@ -311,13 +302,13 @@ def main() -> int:
         "--synthetic-fricatives",
         type=float,
         metavar="DURATION_S",
-        help="generate a vowel-fricative alternating signal so SOLA fall_back fires periodically (F-31-04 listener pass)",
+        help="generate a vowel-fricative alternating signal so SOLA fall_back fires periodically",
     )
     ap.add_argument(
         "--per-chunk-noise",
         type=float,
         metavar="DURATION_S",
-        help="feed SOLA independent white-noise buffers per chunk (bypasses the sliding-window feed) so fall_back fires on EVERY chunk -- aggressive F-31-04 stress test; ignores --ab",
+        help="feed SOLA independent white-noise buffers per chunk (bypasses the sliding-window feed) so fall_back fires on EVERY chunk -- stress test; ignores --ab",
     )
     args = ap.parse_args()
 
@@ -355,14 +346,13 @@ def main() -> int:
             f"fallback_count={fb_c}, per-chunk-noise mode)",
             file=sys.stderr,
         )
-        # Quick stats: F-31-04 expectation is that the legacy fade
-        # has a measurably LOWER overall RMS (the ~3 dB midpoint dip
-        # integrates to a small but real attenuation).
+        # Quick stats: the legacy fade should have a measurably LOWER overall RMS (the ~3 dB
+        # midpoint dip integrates to a small but real attenuation).
         rms_a = float(np.sqrt(np.mean(out_a * out_a)))
         rms_c = float(np.sqrt(np.mean(out_c * out_c)))
         delta_db = 20.0 * np.log10(rms_c / max(rms_a, 1e-12)) if rms_a > 1e-12 else 0.0
         print(
-            f"[F-31-04 power   ] A_rms={rms_a:.4f} B_rms={rms_c:.4f} "
+            f"[fade power      ] A_rms={rms_a:.4f} B_rms={rms_c:.4f} "
             f"delta={delta_db:+.2f} dB  (legacy fade should be NEGATIVE -- power dip "
             "on fall_back; equal-power preserves)",
             file=sys.stderr,
@@ -452,7 +442,7 @@ def main() -> int:
         _write_wav(c_path, out_c, args.rate)
         print(
             f"[B: legacy fade  ] {c_path}  ({out_c.shape[0] / args.rate:.2f} s, "
-            f"fallback_count={fb_c})  -- pre-F-31-04 equal-gain Hann on fall_back",
+            f"fallback_count={fb_c})  -- equal-gain Hann on fall_back",
             file=sys.stderr,
         )
         _diff_stats(out_a, out_c, "A vs B (fade)", fb_a, fb_c)

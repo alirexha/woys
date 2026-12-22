@@ -1,4 +1,4 @@
-"""v0.6.0 - migrate an existing vcclient-cachy install to woys.
+"""Migrate an existing vcclient-cachy install to woys.
 
 Run by `install.sh` with the new venv's python, after the venv and its
 dependencies are built, so the user's models + config + systemd unit move
@@ -20,23 +20,14 @@ Systemd:
     Install of the new unit (`woys-mic.service`) is left to install.sh -
     that's where the new file lives.
 
-PipeWire:
-    v0.6.0 to v0.6.4: the user-facing SOURCE name (`vcclient-mic`) was
-    deliberately preserved across the rename so Discord / CS2 / Telegram
-    didn't need re-configuration.
-    v0.6.5: that compromise was retired - the source is now `woys-mic`
-    too. Apps need to re-select their input device once. The remap-source
-    rename is handled by `pipewire.VirtualMic.ensure()` (it unloads any
-    legacy `vcclient-mic` module before loading the new one), not by this
-    migrator.
+PipeWire: the source `vcclient-mic` is now `woys-mic`, so apps need to re-select their input
+device once. The remap-source rename is handled by `pipewire.VirtualMic.ensure()` (it
+unloads any legacy `vcclient-mic` module before loading the new one), not by this migrator.
 
-    The internal SINK name changed in v0.6.0 (`VCClientCachySink` →
-    `WoysSink`). This migrator rewrites the `sink_name` key in
-    `config.toml` accordingly so the engine targets the sink that
-    v0.6.0+ actually loads. v0.6.4 fix - without this rewrite,
-    `pw-cat --target=VCClientCachySink` silently falls back to the
-    default sink (laptop speakers) since the legacy sink no longer
-    exists. See `docs/10-monitor-leak-diag.md`.
+    The internal SINK name changed too (`VCClientCachySink` → `WoysSink`). This migrator
+    rewrites the `sink_name` key in `config.toml` accordingly. Without this rewrite, `pw-cat
+    --target=VCClientCachySink` silently falls back to the default sink (laptop speakers)
+    since the legacy sink no longer exists.
 
 Usage:
     ~/.local/share/woys/venv/bin/python scripts/migrate_to_woys.py [--dry-run]
@@ -59,9 +50,8 @@ from typing import Any
 OLD_NAME = "vcclient-cachy"
 NEW_NAME = "woys"
 
-# v0.6.4 - the v0.6.0 rename also changed the internal PipeWire sink
-# name. Configs from v0.5.x carry the legacy string and must be rewritten
-# or the engine routes playback to the default sink (laptop speakers).
+# The internal PipeWire sink name changed as well. Old configs carry the legacy string and
+# must be rewritten or the engine routes playback to the default sink (laptop speakers).
 LEGACY_SINK_NAME = "VCClientCachySink"
 NEW_SINK_NAME = "WoysSink"
 
@@ -74,9 +64,7 @@ def _move_path(old: Path, new: Path) -> None:
     try:
         os.rename(old, new)  # atomic when on the same filesystem
     except OSError:
-        # Cross-FS fallback. On a personal dev box this should never
-        # happen ($HOME is one mount), but install.sh shouldn't crash if
-        # the user's $HOME spans two mounts.
+        # Cross-FS fallback, for a $HOME that spans two mounts.
         if old.is_dir():
             shutil.copytree(old, new, symlinks=True)
             shutil.rmtree(old)
@@ -143,15 +131,11 @@ def _rewrite_paths_in_value(value: Any, *, key: str | None = None) -> Any:
 
     String substitutions:
       • '<OLD_NAME>/models/' → '<NEW_NAME>/models/'   (path migration)
-      • exact string LEGACY_SINK_NAME → NEW_SINK_NAME (sink rename, v0.6.4)
+      • exact string LEGACY_SINK_NAME → NEW_SINK_NAME (sink rename)
 
     Numeric bumps (only fire when `key` matches a known stale-default name):
-      • output_latency_ms < 300 → 300   (v0.6.7 - needed to absorb the
-        engine's 250 ms-chunk writer cadence without ring-buffer
-        underruns at the playback backend. Original v0.5.2 bump was
-        30 → 100; v0.6.7 bumps further to 300 because the playback
-        backend changed from pw-cat to pacat (see EngineConfig
-        commentary), and pacat needs more headroom.)
+      • output_latency_ms < 300 → 300   (pacat needs that much headroom to absorb the
+        engine's 250 ms-chunk writer cadence without ring-buffer underruns)
 
     Tuples/lists/dicts walked. Other types passed through.
     """
@@ -181,7 +165,7 @@ def _toml_dump(data: dict[str, Any], path: Path) -> None:
 
     install.sh runs us with the venv python after the dependencies are
     installed, so tomli_w is available; it quotes keys such as profile
-    names with spaces or dots, which a hand-rolled emitter got wrong.
+    names with spaces or dots, which a naive emitter gets wrong.
     """
     import tomli_w
 
@@ -211,7 +195,7 @@ def _rewrite_config_toml(config_path: Path, *, dry_run: bool, log: list[str]) ->
         return
     # Atomic write via .tmp + rename so a crash mid-write can't corrupt config.
     tmp = config_path.with_suffix(config_path.suffix + ".tmp")
-    # B65 / sec-003: the file is created 0600 (never world-readable, even
+    # The file is created 0600 (never world-readable, even
     # briefly). A stale .tmp from a crashed run is removed first so the
     # exclusive create can't pick up its mode or contents.
     tmp.unlink(missing_ok=True)
@@ -308,7 +292,7 @@ def migrate(home: Path | None = None, *, dry_run: bool = False) -> tuple[bool, l
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Migrate vcclient-cachy install to woys (v0.6.0).",
+        description="Migrate vcclient-cachy install to woys.",
     )
     parser.add_argument("--dry-run", action="store_true", help="report only, change nothing")
     args = parser.parse_args()

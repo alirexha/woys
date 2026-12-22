@@ -30,11 +30,10 @@ from audio.engine_stats import EngineStats
 NDArrayF32 = npt.NDArray[np.float32]
 
 
-# cap on consecutive playback-helper respawns
-# that never stay alive. The watchdog used to retry forever (running=True,
-# zero audio). 8 consecutive deaths-without-recovery is unambiguously a
-# broken binary/config, not a transient PipeWire hiccup (a one-off death
-# respawns once and the counter resets on the next healthy tick).
+# Cap on consecutive playback-helper respawns that never stay alive. Retrying forever would
+# mean running=True with zero audio. 8 consecutive deaths-without-recovery is unambiguously
+# a broken binary/config, not a transient PipeWire hiccup (a one-off death respawns once and
+# the counter resets on the next healthy tick).
 _PLAYER_RESPAWN_CAP = 8
 
 # parent-death signal for playback-helper
@@ -52,12 +51,9 @@ def _set_pdeathsig() -> None:
     before exec, and asks the kernel to send SIGTERM to this process if
     its parent (the engine) dies.
 
-    a `kill -9` of the engine used to orphan the
-    playback subprocess, still holding its audio stream. The inference
-    child already self-protects via a `getppid()` poll; the playback
-    helpers did not. Must stay lock-free (one syscall, no imports, no
-    allocation) -- `preexec_fn` runs between fork and exec in a
-    multithreaded process.
+    Without this, a `kill -9` of the engine would orphan the playback subprocess, still
+    holding its audio stream. Must stay lock-free (one syscall, no imports, no allocation):
+    `preexec_fn` runs between fork and exec in a multithreaded process.
     """
     if _LIBC is not None:
         # The bare try/except (vs `contextlib.suppress`) is deliberate:
@@ -96,12 +92,11 @@ class _PlaybackMixin:
     def _warn_if_default_sink_hijacked(self) -> None:
         """one-shot check at engine start.
 
-        If the system default sink is the woys sink the engine writes into,
-        all *desktop* audio is being routed into woys plumbing instead of
-        the speakers (the v0.14.2 hijack). That is a system-routing problem,
-        not an engine fault -- the engine still converts voice fine -- so
-        this WARNS (records `stats.last_error`, surfaced by `woys diag` and
-        the TUI) rather than refusing to start.
+        If the system default sink is the woys sink the engine writes into, all *desktop*
+        audio is being routed into woys plumbing instead of the speakers. That is a
+        system-routing problem, not an engine fault (the engine still converts voice fine),
+        so this WARNS (records `stats.last_error`, surfaced by `woys diag` and the TUI)
+        rather than refusing to start.
 
         Best-effort: `get_default_sink()` returns '' on any pactl error, so
         a probe failure is a silent no-op here -- the load-bearing sink
@@ -118,27 +113,19 @@ class _PlaybackMixin:
             )
 
     def _assert_sink_loaded(self) -> None:
-        """v0.6.4 - refuse to start if `cfg.sink_name` isn't a loaded
+        """Refuse to start if `cfg.sink_name` isn't a loaded
         PipeWire sink.
 
-        Without this guard, `pw-cat --target=...` and `pacat --device=...`
-        treat the named sink as a hint: if it's missing, the session
-        manager silently routes the stream to the *default* sink
-        (typically laptop speakers). The engine's playback subprocess
-        starts cleanly, exits 0, no stderr - and your transformed
-        voice plays out of the speakers instead of the virtual mic.
-        See docs/10-monitor-leak-diag.md for the full forensic trail.
+        Without this guard, `pw-cat --target=...` and `pacat --device=...` treat the named
+        sink as a hint: if it's missing, the session manager silently routes the stream to
+        the *default* sink (typically laptop speakers). The engine's playback subprocess
+        starts cleanly, exits 0, no stderr, and your transformed voice plays out of the
+        speakers instead of the virtual mic.
 
-        v0.14.0 (area 9 / area 17 / area 19 / C014): pre-v0.14.0 the
-        function silently skipped the check on three error paths
-        (FileNotFoundError -> pactl missing; TimeoutExpired -> daemon
-        slow; nonzero rc -> pactl itself errored). Skipping re-opens
-        the v0.6.4 routing-to-laptop-speakers bug exactly when the
-        environment is most likely to be misconfigured. v0.14.0 hard-
-        fails on each: clearer than letting the engine start and serve
-        silence to the wrong sink. If a user really has no pactl, they
-        should set `sink_name=""` (skip-sink-check mode -- not yet
-        implemented; flagged for v0.14.x as an explicit opt-out).
+        Hard-fails when the check itself can't run (FileNotFoundError -> pactl missing;
+        TimeoutExpired -> daemon slow; nonzero rc -> pactl itself errored). Skipping the
+        check would send the converted voice to the laptop speakers exactly when the
+        environment is most likely to be misconfigured.
         """
         try:
             result = subprocess.run(
@@ -178,12 +165,10 @@ class _PlaybackMixin:
             )
 
     def _find_native_pw_helper(self) -> Path | None:
-        """Locate `woys-pw-out` (the native PipeWire helper introduced in
-        v0.9.0). Search order:
-          1. $PATH (via `shutil.which`)
-          2. <repo>/bin/woys-pw-out (dev checkout, makes `make install`
-             optional)
-          3. ~/.local/bin/woys-pw-out (default install prefix)
+        """Locate `woys-pw-out` (the native PipeWire helper). Search order:
+        1. $PATH (via `shutil.which`)
+        2. <repo>/bin/woys-pw-out (dev checkout, makes `make install` optional)
+        3. ~/.local/bin/woys-pw-out (default install prefix)
 
         Returns None if none of those resolve.
         """
@@ -205,15 +190,12 @@ class _PlaybackMixin:
     def _spawn_checked(self, cmd: list[str]) -> subprocess.Popen[bytes]:
         """Spawn a playback helper and verify it did not die on startup.
 
-        `_open_pacat` used to `return
-        subprocess.Popen(...)` with no liveness check. A helper that exits
-        immediately (bad args, missing perms, a built-but-broken
-        `woys-pw-out`) left the watchdog in an infinite 0.5 s-backoff
-        respawn loop with `running=True` and `chunks_processed` climbing
-        while zero audio reached the sink. We now sleep briefly and
-        `poll()`; an immediate exit raises with the helper's stderr so the
-        initial spawn fails the engine loudly and the watchdog's
-        consecutive-failure cap can act.
+        A helper that exits immediately (bad args, missing perms, a built-but-broken
+        `woys-pw-out`) would put the watchdog in an infinite 0.5 s-backoff respawn loop with
+        `running=True` and `chunks_processed` climbing while zero audio reached the sink. So
+        we sleep briefly and `poll()`; an immediate exit raises with the helper's stderr,
+        the initial spawn fails the engine loudly, and the watchdog's consecutive-failure
+        cap can act.
 
         `preexec_fn=_set_pdeathsig` arms the
         kernel parent-death signal, so a `kill -9` of the engine SIGTERMs
@@ -244,26 +226,21 @@ class _PlaybackMixin:
     def _open_pacat(self) -> subprocess.Popen[bytes]:
         """Spawn the playback subprocess targeting the named virtual sink.
 
-        v0.5.2: prefers `pw-cat` (PipeWire-native, no underruns under
+        Prefers `pw-cat` (PipeWire-native, no underruns under
         bursty 250 ms writes) over `pacat` (PulseAudio compat, drains the
         prebuf/tlength buffer near zero on every chunk → underrun storm).
         Falls back to pacat only if pw-cat is missing.
 
-        v0.6.4: pre-flights sink existence - see `_assert_sink_loaded`.
+        Pre-flights sink existence - see `_assert_sink_loaded`.
         Without that guard, `--target` / `--device` silently fall back
         to the default sink when the named sink is missing.
 
-        v0.9.0: `cfg.prefer_native_pw` (default True since v0.9.2 — the
-        default flipped after the native helper became the daily-driver
-        path) selects the native helper `woys-pw-out`
-        (see `bin/woys-pw-out.c`) over pw-cat / pacat. The native helper
-        decouples the engine's bursty
-        chunk writes from PipeWire's per-quantum RT callback via an
-        explicit SPSC ring buffer, closing the audit's area-08 cut
-        signature (sample-exact zeros at 21.33/42.67 ms quantum
-        cadence). NEVER falls back silently - if `prefer_native_pw=True`
-        and the helper is missing, we raise so the user sees an actionable
-        error instead of cuts they can't explain.
+        `cfg.prefer_native_pw` (default True) selects the native helper `woys-pw-out` (see
+        `bin/woys-pw-out.c`) over pw-cat / pacat. The native helper decouples the engine's
+        bursty chunk writes from PipeWire's per-quantum RT callback via an explicit SPSC
+        ring buffer, which avoids zero-filled gaps at the 21.33/42.67 ms quantum cadence.
+        NEVER falls back silently: if `prefer_native_pw=True` and the helper is missing, we
+        raise an actionable error.
 
         The retained name `_open_pacat` is historical - the watchdog and
         writer threads don't care which binary is on the other side, only
@@ -282,7 +259,7 @@ class _PlaybackMixin:
                     "to the legacy pw-cat / pacat path."
                 )
             self._player_backend = "native-pw"
-            # v0.9.1: compute ring frames from prefer_native_pw_buffer_ms.
+            # Compute ring frames from prefer_native_pw_buffer_ms.
             # Helper requires power-of-2 ring size (SPSC mask trick), so
             # round up. Need:
             #   chunk_frames + slack_frames
@@ -385,16 +362,14 @@ class _PlaybackMixin:
     def _writer_loop(self) -> None:
         """Daemon thread: drains _writer_queue into pacat.stdin.
 
-        Decouples the engine main loop from blocking pipe writes (Brief §3
-        Fix 2). On BrokenPipeError / OSError the watchdog is signalled to
-        respawn pacat; the writer keeps running and reattaches to the new
-        handle on the next iteration.
+        Decouples the engine main loop from blocking pipe writes. On BrokenPipeError /
+        OSError the watchdog is signalled to respawn pacat; the writer keeps running and
+        reattaches to the new handle on the next iteration.
         """
-        # Best-effort thread-local affinity so the writer doesn't ping-pong
-        # cores away from the main engine thread.
-        # B19 / perf-009: writer at priority 59 (engine at 60). Both stay
-        # SCHED_FIFO so SCHED_OTHER background work can't starve either,
-        # but the engine wins same-class tie-breaks during contention.
+        # Best-effort thread-local affinity so the writer doesn't ping-pong cores away from
+        # the main engine thread. Writer at priority 59 (engine at 60): both stay SCHED_FIFO
+        # so SCHED_OTHER background work can't starve either, but the engine wins same-class
+        # tie-breaks during contention.
         self._apply_thread_priority(label="writer", priority=59)
         while not self._stop_event.is_set():
             q = self._writer_queue
@@ -417,12 +392,11 @@ class _PlaybackMixin:
                 proc.stdin.write(payload)
                 proc.stdin.flush()
             except (BrokenPipeError, OSError) as e:
-                # v0.9.0-rc5: distinguish shutdown-race BrokenPipe from
-                # a real mid-session helper death. During engine.stop(),
-                # the playback subprocess is terminated as part of the
-                # finally-block; the writer thread may still have queued
-                # bytes and races the helper's exit. That race is normal
-                # teardown noise, not a runtime error worth surfacing.
+                # Distinguish shutdown-race BrokenPipe from a real mid-session helper death.
+                # During engine.stop(), the playback subprocess is terminated as part of the
+                # finally-block; the writer thread may still have queued bytes and races the
+                # helper's exit. That race is normal teardown noise, not a runtime error
+                # worth surfacing.
                 if self._stop_event.is_set():
                     return
                 self.record_error(
@@ -437,19 +411,15 @@ class _PlaybackMixin:
             now = time.perf_counter()
             if self._last_writer_ts is not None:
                 interval_ms = (now - self._last_writer_ts) * 1000.0
-                # the append +
-                # the np.array(deque) snapshot below both go through
-                # `_stats_lock`. Pre-fix the writer thread could die on
-                # `RuntimeError: deque mutated during iteration` if a
-                # cross-thread `list(deque)` ran via the woys-diag /
-                # TUI poll path. The dying thread is the writer
-                # itself, which means audio stops silently -- the most
-                # serious of the three F-merged-017 sub-bugs.
+                # The append + the np.array(deque) snapshot below both go through
+                # `_stats_lock`. Without it, a cross-thread `list(deque)` (woys diag / TUI
+                # poll) can raise `RuntimeError: deque mutated during iteration` in this
+                # thread, and if the writer thread dies the audio stops silently.
                 snapshot: list[float] | None = None
                 with self._stats_lock:
                     self.stats._writer_intervals_ms.append(interval_ms)
                     if len(self.stats._writer_intervals_ms) >= 16:
-                        # B27 / corr-008: refresh jitter every chunk
+                        # Refresh jitter every chunk
                         # once the deque is full. Cost is ~10 us / chunk
                         # on a 128-deque; trivial.
                         snapshot = list(self.stats._writer_intervals_ms)
@@ -465,7 +435,7 @@ class _PlaybackMixin:
         b'' and the thread terminates. The watchdog spawns a new reader
         for the replacement process.
 
-        B32 / corr-018: in pw-cat mode, parsing for "underrun" is futile
+        In pw-cat mode, parsing for "underrun" is futile
         (pw-cat doesn't emit that token); instead we just drain the pipe
         so it doesn't fill the kernel buffer (~64 KB) and deadlock the
         subprocess. The xruns counter stays 0 in pw-cat mode (already
@@ -475,24 +445,17 @@ class _PlaybackMixin:
             return
         is_pacat = self._player_backend == "pacat"
         is_native = self._player_backend == "native-pw"
-        # Diagnostic tee: when WOYS_HELPER_STDERR_LOG is set, every line
-        # the player backend writes to stderr is also appended to that
-        # path with a wall-clock timestamp. Zero overhead when the env
-        # var is unset. Useful for forensic post-mortems of "the helper
-        # died at some point during a session" cases - we lose nothing
-        # to the existing parse-and-overwrite pattern.
-        # v0.14.0 (area 6 / area 12 / C021): the env-driven path is
-        # security-sensitive. Pre-v0.14.0 it called `open(path, "ab")`
-        # with no symlink protection; an attacker who controls the path
-        # value could swap a symlink to a victim file (e.g. ~/.bashrc)
-        # between checks and corrupt it via "ab" append. Mitigations:
+        # Diagnostic tee: when WOYS_HELPER_STDERR_LOG is set, every line the player backend
+        # writes to stderr is also appended to that path with a wall-clock timestamp. Zero
+        # overhead when the env var is unset. Useful for "the helper died at some point
+        # during a session" cases. The path is security-sensitive: an attacker who controls
+        # it could swap in a symlink to a victim file (e.g. ~/.bashrc) and corrupt it via
+        # the append. Mitigations:
         #   1. Require absolute path (relative paths are caller-confused).
-        #   2. Use os.open with O_NOFOLLOW so symlinks at the final
-        #      component are refused (we open the actual file, not its
-        #      symlink target).
-        #   3. Skip silently with a `last_error` warning if the open
-        #      fails for any reason -- the diagnostic is opt-in, not
-        #      load-bearing.
+        #   2. Use os.open with O_NOFOLLOW so symlinks at the final component are refused
+        #      (we open the actual file, not its symlink target).
+        #   3. Skip silently with a `last_error` warning if the open fails for any reason:
+        #      the diagnostic is opt-in.
         debug_log_path = os.environ.get("WOYS_HELPER_STDERR_LOG")
         debug_fp = None
         if debug_log_path:
@@ -501,15 +464,11 @@ class _PlaybackMixin:
                     raise ValueError(
                         f"WOYS_HELPER_STDERR_LOG must be an absolute path, got {debug_log_path!r}"
                     )
-                # refuse paths
-                # outside `$XDG_RUNTIME_DIR/woys/` (or the secure
-                # `/tmp/woys-{uid}/` fallback). Pre-fix a user
-                # innocently setting this to `/tmp/woys-helper.log`
-                # opened a symlink-attackable path in a world-
-                # traversable directory. The O_NOFOLLOW below still
-                # guards the open call, but constraining the
-                # location keeps an attacker from positioning a
-                # symlink mid-flight in the first place.
+                # Refuse paths outside `$XDG_RUNTIME_DIR/woys/` (or the secure
+                # `/tmp/woys-{uid}/` fallback): something like `/tmp/woys-helper.log` is a
+                # symlink-attackable path in a world-traversable directory. The O_NOFOLLOW
+                # below still guards the open call, but constraining the location keeps an
+                # attacker from positioning a symlink mid-flight in the first place.
                 from woys.xdg import safe_runtime_dir
 
                 runtime_dir = safe_runtime_dir()
@@ -519,7 +478,7 @@ class _PlaybackMixin:
                         f"WOYS_HELPER_STDERR_LOG must live under {runtime_dir} "
                         f"(refusing {debug_log_path!r}; "
                         f"a path outside the user-private runtime dir is "
-                        f"symlink-attackable -- F-05-11)"
+                        f"symlink-attackable)"
                     )
                 fd = os.open(
                     debug_log_path,
@@ -550,7 +509,7 @@ class _PlaybackMixin:
                         with self._stats_lock:
                             self.stats.xruns += 1
                 elif is_native:
-                    # v0.9.0 - native helper emits:
+                    # Native helper emits:
                     #   "ready"                      once after STREAMING
                     #   "quantum=N rate=M ..."       once after format negotiation
                     #   "underruns=N"                every UNDERRUN_REPORT_SECS
@@ -566,7 +525,7 @@ class _PlaybackMixin:
                         # Surface the helper's hard-fail message to woys diag.
                         cause = f"native-pw: {s[len('error:') :].strip()}"
                         self.record_error(cause)
-                        # v0.11.0 - also push to helper_exit_reasons so the
+                        # Also push to helper_exit_reasons so the
                         # watchdog's "respawned" message can't clobber the
                         # cause when the watchdog fires shortly after.
                         with self._stats_lock:
@@ -583,21 +542,18 @@ class _PlaybackMixin:
                     debug_fp.close()
 
     def _watchdog_loop(self) -> None:
-        """Daemon thread: respawns pacat if it dies mid-session (Brief §3 Fix 3).
+        """Daemon thread: respawns pacat if it dies mid-session.
 
         Polls every `pacat_watchdog_interval_s` (50 ms by default). On dead
         process: opens a replacement under `_pacat_lock`, swaps the handle,
         spawns a fresh stderr reader for the new process, and increments
         `pacat_restarts`. Recovery target ≤ 100 ms.
 
-        the respawn loop is capped. Pre-fix a
-        helper that could never stay alive (raised every time, or spawned
-        then died immediately) was retried forever with `running=True` and
-        zero audio. `consecutive_respawns` counts deaths-without-recovery;
-        a healthy tick (`poll() is None`) resets it, so a one-off death
-        costs one respawn and does not accumulate. At the cap the engine
-        stops cleanly with a definitive `last_error` (mirrors the
-        inference circuit breaker).
+        The respawn loop is capped, so a helper that can never stay alive isn't retried
+        forever with `running=True` and zero audio. `consecutive_respawns` counts
+        deaths-without-recovery; a healthy tick (`poll() is None`) resets it, so a one-off
+        death costs one respawn and does not accumulate. At the cap the engine stops cleanly
+        with a definitive `last_error` (mirrors the inference circuit breaker).
         """
         consecutive_respawns = 0
         while not self._stop_event.is_set():
@@ -632,7 +588,7 @@ class _PlaybackMixin:
                 # Back off a bit before retrying so we don't spin.
                 time.sleep(0.5)
                 continue
-            # B11 / corr-007: if stop fired while we were opening the new
+            # If stop fired while we were opening the new
             # proc (a slow path - _open_pacat takes ~50-200 ms), do NOT
             # install the new handle. Kill it instead so the engine's
             # finally-block teardown sees a stable `_pacat_proc` and the
@@ -647,7 +603,7 @@ class _PlaybackMixin:
                 self._pacat_proc = new_proc
             with self._stats_lock:
                 self.stats.player_restarts += 1
-            # v0.11.0 - preserve the helper's own death cause if the
+            # Preserve the helper's own death cause if the
             # stderr reader captured one before the exit. If not, log
             # the watchdog's view (exit code + chunk index) so the user
             # can correlate. Either way, append to helper_exit_reasons
@@ -669,17 +625,10 @@ class _PlaybackMixin:
             )
             # Spawn a fresh stderr reader bound to the new process.
             #
-            # join the OLD
-            # reader thread before overwriting the reference.
-            # Pre-fix we just reassigned `self._stderr_thread = new`
-            # -- the prior thread became unreachable, kept its FD,
-            # and an external thread inspecting `self._stderr_thread
-            # .is_alive()` would only see the new one (the old was a
-            # daemon, would eventually exit, but until it did we
-            # leaked one Thread object per respawn). The old thread
-            # is daemon + reads from the dead process's stderr pipe,
-            # which EOFs as soon as the process is terminated -- so
-            # the join is at most a few ms.
+            # Join the OLD reader thread before overwriting the reference, or each respawn
+            # leaks a Thread object and its FD until the thread exits. It reads from the
+            # dead process's stderr pipe, which EOFs as soon as the process is terminated,
+            # so the join is at most a few ms.
             old_stderr_t = self._stderr_thread
             if old_stderr_t is not None and old_stderr_t.is_alive():
                 old_stderr_t.join(timeout=0.5)

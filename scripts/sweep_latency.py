@@ -6,13 +6,12 @@ output from `WoysSink.monitor` via parec, and analyze the capture with
 `woys-diag analyze` for cuts/min. Engine `xruns / queue_full /
 late_chunks / inference avg+p99` are also recorded.
 
-The point is to find the smallest output_latency_ms where cuts/min
-stays below the user's tolerance (target: < 18 / min) without doing
-seven manual mic tests.
+The point is to find the smallest output_latency_ms where cuts/min stays below your
+tolerance (target: < 18 / min) without doing seven manual mic tests.
 
 Run:
     .venv/bin/python scripts/sweep_latency.py \\
-        --voice voice_e \\
+        --voice voice_a \\
         --latencies 80,120,150,180,220,250,300 \\
         --duration 60
 
@@ -399,7 +398,7 @@ def _plot(runs: list[_Run], png_path: Path, threshold: float) -> None:
     ax.axhline(threshold, color="#d95f0e", linestyle="--", label=f"acceptance ≤ {threshold:g}/min")
     ax.set_xlabel("output_latency_ms (pacat / pw-cat buffer)")
     ax.set_ylabel("cuts / min (woys-diag analyze)")
-    ax.set_title(f"v0.7.0 latency sweep - {runs_sorted[0].voice} on {runs_sorted[0].backend}")
+    ax.set_title(f"latency sweep - {runs_sorted[0].voice} on {runs_sorted[0].backend}")
     ax.grid(True, alpha=0.3)
     ax.legend()
     fig.tight_layout()
@@ -409,7 +408,7 @@ def _plot(runs: list[_Run], png_path: Path, threshold: float) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--voice", default="voice_e")
+    ap.add_argument("--voice", default="vctk_p226_v2_40k")
     ap.add_argument(
         "--latencies",
         default="80,120,150,180,220,250,300",

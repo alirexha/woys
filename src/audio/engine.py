@@ -1,8 +1,8 @@
 """Realtime voice-conversion engine.
 
-Wires the Phase 1 ONNX inference path to a real-time mic→infer→sink loop.
+Wires the ONNX inference path to a real-time mic→infer→sink loop.
 
-Audio routing - IMPORTANT (see v0.1.1 fix)
+Audio routing - IMPORTANT
 ------------------------------------------
 On CachyOS, PortAudio is built with the ALSA host API only (no PulseAudio host
 API). `sd.OutputStream()` with no explicit `device=` falls through to the ALSA
@@ -134,10 +134,10 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         self.stats = EngineStats()
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
-        # serialize the whole body of start()
+        # Serialize the whole body of start()
         # and stop() so:
         # (a) two concurrent stop() calls (signal-handler path +
-        #     action_quit + CLI teardown, see F-CX3-01) don't both
+        #     action_quit + CLI teardown) don't both
         #     pass `self._inf_client is not None` and double-tear-down,
         # (b) a stop() arriving during start()'s multi-second warmup
         #     window (SIGTERM during autostart) waits for warmup to
@@ -153,7 +153,7 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         # (existing contract -- `test_stop_releases_in_process_sessions`
         # pre-dates this fix and relies on it).
         self._stopped: bool = False
-        # lock guarding both the counter
+        # Lock guarding both the counter
         # `+=` / `helper_exit_reasons` TOCTOU sites AND
         # the rolling-window deque iteration sites.
         # `EngineStats` owns the actual lock (`_internal_lock`); the
@@ -177,26 +177,19 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         # snapshot of all queued fields.
         self._cfg_lock = threading.Lock()
         self._pending_cfg_updates: dict[str, Any] = {}
-        # bounded monitor-write queue
-        # + dedicated writer thread. Pre-fix the engine called
-        # `monitor_stream.write(out48)` on its main chunk-processing
-        # thread; a slow host-default sink (e.g., a Bluetooth output
-        # that stalled briefly) blocked the engine loop -- mic reads
-        # backed up -- audio drops. Post-fix the chunk loop does a
-        # non-blocking put_nowait into this 8-slot queue; the
-        # `_monitor_writer_loop` thread drains it and owns the
-        # `sd.OutputStream` lifecycle. On queue overflow the chunk is
-        # dropped (counted in `stats.monitor_drops`) -- a brief
-        # monitor glitch is fine; an engine stall is not.
+        # Bounded monitor-write queue + dedicated writer thread. A slow host-default sink
+        # (e.g. a Bluetooth output that stalled briefly) must not block the engine loop, or
+        # mic reads back up and audio drops. So the chunk loop does a non-blocking
+        # put_nowait into this 8-slot queue; the `_monitor_writer_loop` thread drains it and
+        # owns the `sd.OutputStream` lifecycle. On queue overflow the chunk is dropped
+        # (counted in `stats.monitor_drops`): a brief monitor glitch is fine, an engine
+        # stall is not.
         self._monitor_queue: queue.Queue[NDArrayF32] = queue.Queue(maxsize=8)
         self._monitor_thread: threading.Thread | None = None
-        # pre-load swap models on a
-        # dedicated background thread so the engine worker's
-        # `_apply_one_swap` hits a warm `_rvc_pool` cache (~10 ms)
-        # instead of paying a cache-cold `get_or_create` (~600 ms) on
-        # the hot path. Pre-fix the engine worker did the slow
-        # build-+-cudnn-tune itself; mic-read backed up during those
-        # 600 ms; audio drops.
+        # Pre-load swap models on a dedicated background thread so the engine worker's
+        # `_apply_one_swap` hits a warm `_rvc_pool` cache (~10 ms) instead of paying a
+        # cache-cold `get_or_create` (~600 ms) on the hot path, during which the mic-read
+        # would back up and audio would drop.
         #
         # `request_model_swap` puts the target on BOTH queues:
         # `_swap_queue` (drained by the engine worker at chunk
@@ -206,13 +199,12 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         # chunk-boundary swap, the cache is usually warm.
         self._swap_preload_queue: queue.Queue[Path] = queue.Queue()
         self._swap_preload_thread: threading.Thread | None = None
-        # v0.7.0-rc7 - track whether GC was enabled before this engine
-        # disabled it, so stop() restores the prior state instead of
-        # blindly enabling. Lets us nest cleanly inside a parent that
-        # had already disabled GC (rare but possible in tests).
+        # Track whether GC was enabled before this engine disabled it, so stop() restores
+        # the prior state instead of blindly enabling. Lets us nest cleanly inside a parent
+        # that had already disabled GC (rare but possible in tests).
         self._gc_was_enabled_before_start: bool = False
 
-        # v0.8.0 - handle to the inference subprocess. Created lazily
+        # Handle to the inference subprocess. Created lazily
         # in `start()` when `cfg.inference_subprocess=True`. Stays None
         # in legacy in-process mode.
         self._inf_client: Any = None
@@ -225,22 +217,20 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         self._is_half: bool = False
         self._cv_input_dtype: str = "tensor(float)"
         self._rmvpe_input_dtype: str = "tensor(float)"
-        # v0.5.0: each RVC voice ONNX has its own native output rate
-        # (40k for the sample voice and most v2 voices, 16k/32k/48k for some).
-        # Probed at session load by running a known-length forward pass.
-        # Default 16k matches the one-voice assumption v0.4.x baked in.
+        # Each RVC voice ONNX has its own native output rate (40k for the sample voice and
+        # most v2 voices, 16k/32k/48k for some). Probed at session load by running a
+        # known-length forward pass. 16k is only the value before that probe.
         self._rvc_output_sr: int = 16_000
 
-        # Active embedder mode. Only "onnx" is supported (v0.8.0 removed the
-        # fairseq path); kept as an attribute because diag/CLI displays it.
+        # Active embedder mode. Only "onnx" is supported; kept as an attribute because
+        # diag/CLI displays it.
         self.active_embedder: str = "onnx"
 
-        # SOLA streaming state (Phase B). v0.5.0 fix: SOLA operates at the
-        # OUTPUT rate (model_sr - varies per voice: 16k for amitaro, 40k for
-        # most v2 voices, 32k/48k for some). Input history stays at 16 kHz
-        # because contentvec/rmvpe always take 16 kHz audio. Two SOLAConfigs:
-        # `_sola_input_cfg` sizes the input history (16 kHz);
-        # `_sola_output_cfg` runs the actual crossfade (model_sr, rebuilt on swap).
+        # SOLA streaming state. SOLA operates at the OUTPUT rate (model_sr, which varies per
+        # voice: 40k for most v2 voices, 16k/32k/48k for some). Input history stays at 16
+        # kHz because contentvec/rmvpe always take 16 kHz audio. Two SOLAConfigs:
+        # `_sola_input_cfg` sizes the input history (16 kHz); `_sola_output_cfg` runs the
+        # actual crossfade (model_sr, rebuilt on swap).
         from audio.sola import SOLAConfig, SOLAStream
 
         self._sola_input_cfg = SOLAConfig(
@@ -260,14 +250,11 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
             self._sola_input_cfg.context_samples + self._sola_input_cfg.crossfade_samples,
             dtype=np.float32,
         )
-        # cross-chunk pitch carry.
-        # `interpolate_voiced_gaps_np` bridges short unvoiced runs (≤8
-        # frames ≈80 ms at RMVPE 100 fps) between two voiced anchors
-        # within a single pitchf vector. A voiced-run that is followed
-        # by a short unvoiced run that straddles the chunk boundary
-        # leaves the NEXT chunk's leading unvoiced run with no in-window
-        # `last_valid` anchor -- the dropout the bridge exists to
-        # prevent surfaces in the listener path.
+        # Cross-chunk pitch carry. `interpolate_voiced_gaps_np` bridges short unvoiced runs
+        # (≤8 frames ≈80 ms at RMVPE 100 fps) between two voiced anchors within a single
+        # pitchf vector. When such a run straddles the chunk boundary, the NEXT chunk's
+        # leading unvoiced run has no `last_valid` anchor in its own window, and the dropout
+        # would be audible.
         #
         # We carry the last-voiced f0 + its age in frames across calls
         # to `_infer` so the next chunk's interpolate-pass can use it
@@ -281,71 +268,56 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         self._pitch_carry_f0: float = 0.0
         self._pitch_carry_age_frames: int = -1
 
-        # v0.4.1 hot-swap: queued model-swap requests with PER-CALL completion
-        # events. Pre-fix this was a single `_pending_model_swap: Path
-        # | None` slot + a shared `_swap_done: threading.Event`. Two
-        # rapid swap requests collapsed (the second overwrote the
-        # first in the single slot, so voice-A was silently dropped);
-        # the broadcast `_swap_done.set()` released ALL waiters when
-        # only ONE swap had actually applied -- so Job A reported
-        # "done" even though voice-A never loaded. Defeated B5/
-        # corr-003. the project rules silent-failure.
+        # Queued model-swap requests, each with its OWN completion event. A single pending
+        # slot plus a shared event would lose the first of two rapid requests and report it
+        # as done although its voice never loaded.
         #
-        # F-13-12: `_swap_done.set()` had three setter sites, all
-        # inside `_maybe_swap_model` (engine-thread). `stop()` never
-        # set it, so if the engine stopped with a swap in flight the
-        # JobRegistry daemon thread parked for the full 10 s timeout.
-        # Reachable via the ordinary "queue a swap, toggle off"
-        # sequence.
+        # `stop()` must also set `_swap_done`: if the engine stops with a swap in flight,
+        # the JobRegistry daemon thread would otherwise wait for the full 10 s timeout. An
+        # ordinary "queue a swap, toggle off" sequence gets there.
         #
-        # Post-fix `request_model_swap` enqueues a `_SwapRequest`
-        # (target + per-call event) and returns the event. The worker
-        # drains the queue at each chunk boundary, applies each swap
-        # in order, and sets the event of the swap it just completed.
-        # `stop()` resolves every outstanding event in teardown
-        # (F-13-12) so callers never park.
+        # `request_model_swap` enqueues a `_SwapRequest` (target + per-call event) and
+        # returns it. The worker drains the queue at each chunk boundary, applies each swap
+        # in order, and sets the event of the swap it just completed. `stop()` resolves
+        # every outstanding event in teardown so callers never park.
         self._swap_queue: queue.Queue[_SwapRequest] = queue.Queue()
         self._swap_lock = threading.Lock()
         # Per-call completion events that the engine still owes a
         # `.set()` to. Used by `stop()` to resolve every outstanding
         # waiter in teardown.
         self._outstanding_swaps: list[_SwapRequest] = []
-        # Promoted so _maybe_swap can flush the SOLA tail through the same
-        # pacat process the worker already owns. v0.5.2: protected by
-        # `_pacat_lock` so the watchdog can swap the handle atomically.
+        # Promoted so _maybe_swap can flush the SOLA tail through the same pacat process the
+        # worker already owns. Protected by `_pacat_lock` so the watchdog can swap the
+        # handle atomically.
         self._pacat_proc: subprocess.Popen[bytes] | None = None
         self._pacat_lock = threading.Lock()
-        # Set by `_open_pacat` to either "pw-cat" or "pacat" - surfaced in
-        # `woys diag` so the user can see which backend is live.
+        # Set by `_open_pacat` to the backend in use; surfaced in `woys diag`.
         self._player_backend: str = ""
 
-        # v0.5.2 - pacat writer / watchdog / stderr-reader threads.
+        # Pacat writer / watchdog / stderr-reader threads.
         # Lifetimes are bound to a single `_run_loop()` invocation: spawned
         # in `_run_loop`'s try, joined in its finally.
         self._writer_queue: queue.Queue[bytes] | None = None
         self._writer_thread: threading.Thread | None = None
         self._stderr_thread: threading.Thread | None = None
         self._watchdog_thread: threading.Thread | None = None
-        # v0.10.0-rc3 - GPU keep-alive thread; only started when
-        # `cfg.gpu_keepalive_enabled=True`.
+        # GPU keep-alive thread; only started when `cfg.gpu_keepalive_enabled=True`.
         self._keepalive_thread: threading.Thread | None = None
         # The keepalive dummy input - pre-warmed at engine start so cuDNN
         # has a cached algorithm for this shape. Allocated once, reused on
         # every keepalive iteration.
         self._keepalive_input: NDArrayF32 | None = None
-        # v0.11.0 - torch separate-stream keepalive thread (replaces the
-        # rc3 ORT-stream keepalive when `gpu_keepalive_torch_stream=True`
-        # OR `gpu_anti_jitter_mode in {"keepalive","both"}`).
+        # Torch separate-stream keepalive thread (replaces the ORT-stream keepalive when
+        # `gpu_keepalive_torch_stream=True` OR `gpu_anti_jitter_mode in
+        # {"keepalive","both"}`).
         self._torch_keepalive_thread: threading.Thread | None = None
-        # v0.11.0 - best-effort SIGTERM/SIGINT handler so a `kill <pid>`
-        # or Ctrl-C reverts an active GPU clock lock instead of leaving
-        # the system in a locked state. Installed at engine start when
-        # the lock is active; restored to the prior handler at engine
-        # stop. SIGKILL (`kill -9`) cannot be caught - that case relies
-        # on the user manually running `nvidia-smi -rgc`, documented in
-        # docs/22-gpu-clock-lock.md.
+        # Best-effort SIGTERM/SIGINT handler so a `kill <pid>` or Ctrl-C reverts an active
+        # GPU clock lock instead of leaving the system in a locked state. Installed at
+        # engine start when the lock is active; restored to the prior handler at engine
+        # stop. SIGKILL (`kill -9`) cannot be caught; after that, run `nvidia-smi -rgc` by
+        # hand (see docs/22-gpu-clock-lock.md).
         self._prior_signal_handlers: dict[int, Any] = {}
-        # which signal (if any) triggered
+        # Which signal (if any) triggered
         # shutdown. Set by the async-signal-safe handler; also a re-entrancy
         # guard so a repeated SIGTERM/SIGINT doesn't redo the handler work.
         self._signal_received: int | None = None
@@ -355,12 +327,12 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         # Last write timestamp (perf_counter). Writer thread updates it;
         # used to compute `writer_jitter_ms`.
         self._last_writer_ts: float | None = None
-        # B14 / corr-015: circuit-breaker counter. Reset on every successful
+        # Circuit-breaker counter. Reset on every successful
         # chunk; if it climbs to 50 consecutive failures, `_stop_event` is
         # set so the engine exits cleanly rather than serving silence.
         self._consecutive_drops: int = 0
 
-        # v0.5.0 session pool - shared cache so swap = pointer swap.
+        # Session pool: shared cache so swap = pointer swap.
         self._rvc_pool = RvcSessionPool(
             max_size=self.cfg.session_pool_size,
             use_tensorrt=self.cfg.use_tensorrt,
@@ -369,19 +341,15 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         # Probed `model_sr` per voice path so we don't redo the probe each
         # swap. Keys are resolved Paths.
         self._rvc_sr_cache: dict[Path, int] = {}
-        # v0.6.7 - stateful per-(src,dst) resamplers. Created in `_run_loop`
-        # before the first chunk, replaced when the model output rate
-        # changes during hot-swap. See `docs/11-microcuts-bug.md`.
-        # this init used to sit as dead code after
-        # a `return` inside the `inference_subprocess_pid` property, so the
-        # attributes did not exist until `_run_loop` ran -- any earlier
-        # access (`_maybe_swap_model`, `reload_rvc`) raised AttributeError.
+        # Stateful per-(src,dst) resamplers. Created in `_run_loop` before the first chunk,
+        # replaced when the model output rate changes during hot-swap. They are set here as
+        # well because `_maybe_swap_model` and `reload_rvc` can read them before `_run_loop`
+        # runs.
         self._resampler_in: _StreamResampler | None = None
         self._resampler_out: _StreamResampler | None = None
 
-    # ---- B23 / quality-019: public read-accessors ---------------------------
-    # cli.py used to reach into `engine._player_backend`, `engine._inf_client`
-    # to render diag info; now goes through these stable surfaces.
+    # ---- public read-accessors ---------------------------
+    # cli.py renders its diag info through these instead of private attributes.
 
     @property
     def player_backend(self) -> str:
@@ -402,16 +370,11 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         """Thread-safe: queue a multi-field cfg update for the worker to
         apply at the next chunk boundary.
 
-        pre-fix
-        `_apply_profile_named` wrote `engine.cfg.f0_up_key`,
-        `engine.cfg.sid`, `engine.cfg.monitor`, and `engine.cfg.input_
-        gain_db` one at a time. The engine thread reads those same
-        fields at scattered points within a single chunk, so an
-        apply interleaved with a chunk left the engine reading a
-        half-applied composite (e.g., new monitor flag, old pitch).
-        The bug class is multi-field *consistency*; lock-around-write
-        alone doesn't fix it because the engine's READS were not
-        locked.
+        The engine thread reads several of these fields (`f0_up_key`, `sid`, `monitor`,
+        `input_gain_db`) at scattered points within a single chunk. Writing them one at a
+        time from another thread would let a chunk see a half-applied mix (e.g. new monitor
+        flag, old pitch). A lock around the writes alone is not enough, because the engine's
+        reads are not locked.
 
         This function stages a dict of `{field: value}` updates; the
         engine drains the dict via `_maybe_apply_pending_cfg()` at
@@ -456,30 +419,21 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
     # ---- realtime loop ------------------------------------------------------
 
     def start(self) -> None:
-        """start() returns
-        promptly after spawning the worker thread; the worker does
-        the slow cold-start preamble (sessions, warmup, GPU clock
-        lock, inference subprocess) and updates `stats.warmup_stage`
-        as it goes. Pre-fix start() ran all that work on the
-        caller's thread and blocked for up to ~10 s, freezing the
-        TUI with a stale "~2s" toast and no progress signal.
+        """start() returns promptly after spawning the worker thread; the worker does the
+        slow cold-start preamble (sessions, warmup, GPU clock lock, inference subprocess),
+        which can take up to ~10 s, and updates `stats.warmup_stage` as it goes.
 
-        Failure modes that pre-v0.14.x review caught
-        synchronously (PipeWireError, FileNotFoundError,
-        CpuFallbackError) now land ASYNC via `stats.crashed=True`
-        + `record_error(...)` (the bounded ring from F-merged-015).
-        The TUI's `_refresh_stats` polls and surfaces the error as
-        a notify toast -- the same machinery that handles steady-
-        state errors. F-merged-022's outer traceback guard at
-        `_start_engine` keeps catching anything start() itself
-        raises synchronously (signal-handler setup, etc.).
+        Failures in the preamble (PipeWireError, FileNotFoundError, CpuFallbackError) arrive
+        ASYNC via `stats.crashed=True` + `record_error(...)`. The TUI's `_refresh_stats`
+        polls and shows the error as a notify toast, as it does for steady-state errors. The
+        outer traceback guard at `_start_engine` catches anything start() itself raises
+        synchronously (signal-handler setup, etc.).
 
-        F-merged-018: `_lifecycle_lock` still serializes start()
-        and stop(). The lock is now held only for the FAST setup
-        (gc disable, signal handlers, worker spawn); the slow
-        preamble in `_worker_main` re-acquires the lock so a stop()
-        that fires mid-preamble waits for the preamble to either
-        finish or itself acquire the lock and observe `_stop_event`.
+        `_lifecycle_lock` serializes start() and stop(). start() holds it only for the FAST
+        setup (gc disable, signal handlers, worker spawn); the slow preamble in
+        `_worker_main` re-acquires it, so a stop() that fires mid-preamble waits for the
+        preamble to finish, or acquires the lock first and the preamble observes
+        `_stop_event`.
         """
         with self._lifecycle_lock:
             if self._thread and self._thread.is_alive():
@@ -535,11 +489,9 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
     def _worker_main(self) -> None:
         """Worker-thread entry: cold-start preamble + chunk loop.
 
-        Preamble failures land on `stats.crashed` + `record_error`
-        (async surfacing path; the TUI's `_refresh_stats` notify
-        toast picks them up). The preamble itself takes
-        `_lifecycle_lock` so a concurrent stop() coordinates
-        cleanly. F-merged-030.
+        Preamble failures land on `stats.crashed` + `record_error` (the TUI's
+        `_refresh_stats` notify toast picks them up). The preamble itself takes
+        `_lifecycle_lock` so a concurrent stop() coordinates cleanly.
         """
         try:
             with self._lifecycle_lock:
@@ -569,9 +521,8 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         self._run_loop()
 
     def _worker_preamble(self) -> None:
-        """Slow cold-start work that pre-fix ran on the caller's
-        thread. Updates `stats.warmup_stage` at each step so the TUI
-        can show a live substage. F-merged-030.
+        """Slow cold-start work, kept off the caller's thread. Updates `stats.warmup_stage`
+        at each step so the TUI can show a live substage.
 
         Called from `_worker_main` while holding `_lifecycle_lock`."""
         self.stats.warmup_stage = "checking default sink"
@@ -607,16 +558,14 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
             n = self.warmup_voice_library()
             print(f"[engine] eager-warmed {n} voice models (instant swaps now)")
 
-        # spawn the dedicated
-        # monitor-writer thread. Pre-fix the engine main thread did
-        # `monitor_stream.write()` synchronously on the hot path;
-        # any slow host-default sink blocked the engine.
+        # Spawn the dedicated monitor-writer thread, so a slow host-default sink can't block
+        # the engine.
         self._monitor_thread = threading.Thread(
             target=self._monitor_writer_loop, name="woys-monitor-writer", daemon=True
         )
         self._monitor_thread.start()
 
-        # spawn the swap-preloader
+        # Spawn the swap-preloader
         # thread so request_model_swap callers warm the _rvc_pool
         # cache off the hot path. The worker's chunk-boundary swap
         # then hits a cache-hit (~10ms) instead of paying the
@@ -629,16 +578,10 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
     def _cfg_dict_for_subprocess(self) -> dict[str, Any]:
         """Convert EngineConfig to a dict for spawn pickling.
 
-        v0.8.0-rc3 - DO NOT convert Path → str. Path is picklable;
-        converting drops Path's interface (`with_name`, `parent`,
-        etc.) so engine code in the child crashes with
-        `AttributeError: 'str' object has no attribute 'with_name'`
-        in `_auto_pick_fp16`. The crash forced the parent's
-        `start()` to fall back to in-process inference silently,
-        which is why the shell test passed but real Telegram audio
-        sounded "broken" - production was running in-process all
-        along, but stderr was hijacked by Textual so the fallback's
-        `last_error` was never visible.
+        DO NOT convert Path → str. Path is picklable; converting drops Path's interface
+        (`with_name`, `parent`, etc.) and `_auto_pick_fp16` in the child crashes with
+        `AttributeError: 'str' object has no attribute 'with_name'`. The parent's `start()`
+        then falls back to in-process inference, which is easy to miss.
         """
         from dataclasses import asdict
 
@@ -648,13 +591,10 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         """Record an error to the bounded timestamped ring + mirror to
         `stats.last_error` for back-compat reads.
 
-        pre-fix `self.stats.last_error = msg`
-        was the only sink. ~28 write sites across 6 threads clobbered
-        the single string, so a cascading failure left only the LAST
-        symptom visible in `woys diag`. The ring (`error_history`,
-        deque maxlen=20) keeps the most recent 20 entries with
-        timestamps + thread names, so the user can reconstruct the
-        cascade.
+        `stats.last_error` holds only the newest message, so a cascading failure would leave
+        only its LAST symptom in `woys diag`. The ring (`error_history`, deque maxlen=20)
+        keeps the most recent 20 entries with timestamps + thread names, so the whole
+        cascade can be read back.
 
         The append + back-compat field write both happen under
         `_stats_lock` so a concurrent record_error from another thread
@@ -665,7 +605,7 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         with self._stats_lock:
             self.stats.error_history.append(entry)
             self.stats.last_error = msg
-            # stamp the write moment so
+            # Stamp the write moment so
             # the TUI can render an age and the chunk-success path can
             # auto-clear once `chunk_seconds` has elapsed without a fresh
             # failure. The ring keeps the history; this field is the
@@ -687,15 +627,11 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
             return list(self.stats.error_history)[-n:]
 
     def stop(self, timeout: float = 2.0) -> None:
-        # lock + idempotence guard.
-        # Pre-fix two concurrent stop() callers (signal-handler path +
-        # action_quit + CLI teardown -- see F-CX3-01) both passed
-        # `self._inf_client is not None` and double-tore-down the
-        # InferenceClient. The `_stopped` flag short-circuits the
-        # second caller; the lock also makes a stop() that arrives
-        # during start()'s warmup wait for warmup to finish before
-        # tearing down, preventing the "running engine spawned after
-        # the stop signal" hazard.
+        # Lock + idempotence guard. stop() can be called concurrently (signal-handler path +
+        # action_quit + CLI teardown), and the InferenceClient must be torn down only once.
+        # The `_stopped` flag short-circuits the second caller; the lock also makes a stop()
+        # that arrives during start()'s warmup wait for warmup to finish before tearing
+        # down, preventing the "running engine spawned after the stop signal" hazard.
         with self._lifecycle_lock:
             if self._stopped:
                 return
@@ -707,37 +643,33 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         that ended without stop() -- a failed warmup, a crash or a
         self-stop -- before building the next one."""
         self._stop_event.set()
-        # resolve every outstanding swap
-        # waiter BEFORE we start the slow teardown. Pre-fix
-        # `_swap_done` was never set in `stop()`, so a JobRegistry
-        # daemon thread parked the full 10 s timeout on the
-        # "queue a swap, toggle off" sequence. With per-call
-        # events, we walk the outstanding list and resolve each
-        # with an "engine stopped" error (queued requests the worker
-        # never got to included).
+        # Resolve every outstanding swap waiter BEFORE we start the slow teardown, with an
+        # "engine stopped" error (including queued requests the worker never got to).
+        # Otherwise a JobRegistry daemon thread would wait for its full 10 s timeout after
+        # "queue a swap, toggle off".
         self._fail_pending_swaps("engine stopped before swap completed")
         if self._thread:
             self._thread.join(timeout=timeout)
         self.stats.running = False
-        # join the monitor-
+        # Join the monitor-
         # writer thread. The thread sees `_stop_event` via its
         # 50ms get-timeout polling loop and exits after closing
         # its sd.OutputStream.
         if self._monitor_thread is not None:
             self._monitor_thread.join(timeout=1.0)
             self._monitor_thread = None
-        # join the swap-
+        # Join the swap-
         # preloader thread. Same pattern -- it sees _stop_event
         # via its 100ms get-timeout polling loop.
         if self._swap_preload_thread is not None:
             self._swap_preload_thread.join(timeout=1.0)
             self._swap_preload_thread = None
-        # clear warmup_stage so the TUI
+        # Clear warmup_stage so the TUI
         # doesn't show a stale "warming pipeline" indicator after
         # the engine fully stops.
         self.stats.warmup_stage = ""
 
-        # v0.8.0 - tear down the inference subprocess after the engine
+        # Tear down the inference subprocess after the engine
         # thread has stopped sending it work. `InferenceClient.stop()`
         # sends CMD_STOP, joins the child, closes pipes, unlinks shm.
         if self._inf_client is not None:
@@ -746,29 +678,23 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
             self._inf_client = None
             self.stats.child_pid = None
 
-        # release the in-process ONNX sessions
-        # before the gc.collect() below. Pre-fix `stop()` tore down the
-        # inference subprocess but never dropped `_cv`/`_rmvpe`/`_rvc` or
-        # evicted the RVC pool (`evict_all()` had no caller), so in-process
-        # mode accumulated VRAM across start/stop cycles -- and any future
-        # VRAM-target measurement was confounded by the leak. This affects
-        # the in-process path (`inference_subprocess=False`); subprocess
-        # mode frees the sessions by killing the child above.
+        # Release the in-process ONNX sessions before the gc.collect() below, so in-process
+        # mode (`inference_subprocess=False`) doesn't accumulate VRAM across start/stop
+        # cycles. Subprocess mode frees the sessions by killing the child above.
         self._cv = None
         self._rmvpe = None
         self._rvc = None
         self._rvc_pool.evict_all()
 
-        # v0.7.0-rc7 - restore GC to its prior state and run one
-        # collection to free any cyclic references that accumulated
-        # during the session. If GC was already disabled before this
-        # engine started (nested case), leave it disabled.
+        # Restore GC to its prior state and run one collection to free any cyclic references
+        # that accumulated during the session. If GC was already disabled before this engine
+        # started (nested case), leave it disabled.
         if self._gc_was_enabled_before_start:
             gc.enable()
             gc.collect()
             self._gc_was_enabled_before_start = False
 
-        # v0.11.0 - release the GPU clock lock if active. Idempotent;
+        # Release the GPU clock lock if active. Idempotent;
         # safe to call when no lock was applied. SIGTERM/SIGINT path
         # may have already reverted, in which case this is a no-op.
         with contextlib.suppress(Exception):
@@ -776,16 +702,13 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
 
         self._stopped = True
 
-    # ---- v0.5.2 writer / watchdog / stderr-reader plumbing ------------------
+    # ---- writer / watchdog / stderr-reader plumbing ------------------
 
     def _monitor_writer_loop(self) -> None:
-        """daemon thread that owns
-        the self-monitor `sd.OutputStream` lifecycle and drains the
-        bounded `_monitor_queue`. Pre-fix the engine main thread did
-        both -- opening / closing the stream when `cfg.monitor`
-        toggled AND writing each chunk synchronously. A slow host
-        default sink (Bluetooth glitch, ALSA underrun on a busy
-        system) blocked the engine and starved the mic-read loop.
+        """Daemon thread that owns the self-monitor `sd.OutputStream` lifecycle (it opens /
+        closes the stream when `cfg.monitor` toggles) and drains the bounded
+        `_monitor_queue`. A slow host default sink (Bluetooth glitch, ALSA underrun on a
+        busy system) then can't block the engine and starve the mic-read loop.
 
         This thread:
           * Opens an `sd.OutputStream` on cfg.monitor going True.
@@ -845,7 +768,7 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
                 stream.stop()
                 stream.close()
 
-    # ---- v0.11.0 - GPU clock lock + torch separate-stream keepalive ----------
+    # ---- GPU clock lock + torch separate-stream keepalive ----------
 
     def _apply_thread_priority(self, *, label: str, priority: int = 60) -> None:
         """Pin to `cpu_affinity_core` and optionally raise priority.
@@ -853,19 +776,17 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         Called from inside whichever thread should be pinned; affinity /
         scheduling class are per-thread on Linux.
 
-        v0.7.0-rc11 - `realtime_priority=True` requests SCHED_FIFO at the
-        given `priority` (default 60). On hosts with RLIMIT_RTPRIO ≥ 60
-        (or CAP_SYS_NICE), the thread becomes non-preemptible by
-        user-space SCHED_OTHER tasks (KDE compositing, picom, browser,
-        etc.). Falls back cleanly to nice(-10), then to a logged
-        warning, on locked-down systems.
+        `realtime_priority=True` requests SCHED_FIFO at the given `priority` (default 60).
+        On hosts with RLIMIT_RTPRIO ≥ 60 (or CAP_SYS_NICE), the thread becomes
+        non-preemptible by user-space SCHED_OTHER tasks (KDE compositing, picom, browser,
+        etc.). Falls back cleanly to nice(-10), then to a logged warning, on locked-down
+        systems.
 
-        B19 / perf-009: writer thread now passes `priority=59` so the
-        engine main thread (priority 60) wins SCHED_FIFO tie-breaks
-        without starving the writer. Same FIFO scheduler class - both
-        threads still preempt SCHED_OTHER background work.
+        The writer thread passes `priority=59` so the engine main thread (priority 60) wins
+        SCHED_FIFO tie-breaks without starving the writer. Both threads still preempt
+        SCHED_OTHER background work.
         """
-        # B28 + B47: shared `audio.priority` helpers; warnings append to
+        # Shared `audio.priority` helpers; warnings append to
         # `stats.priority_warnings` so the engine main / writer / inference
         # child can all report independent failures without stomping
         # `last_error`.
@@ -887,42 +808,36 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         chunk_mic = int(self.cfg.mic_rate * self.cfg.chunk_seconds)
         # Reset SOLA buffers so a stop/start cycle doesn't leak stale audio.
         self.reset_streaming_state()
-        # v0.6.7 - fresh stateful resamplers. Built per `(src, dst)` pair so
+        # Fresh stateful resamplers. Built per `(src, dst)` pair so
         # filter state survives across chunks; hot-swapped if the model SR
         # changes mid-session (see `_maybe_swap_model`).
         self._resampler_in = _StreamResampler(self.cfg.mic_rate, 16_000)
         self._resampler_out = _StreamResampler(self._rvc_output_sr, self.cfg.sink_rate)
 
-        # v0.5.2: pin engine main thread + bump priority if requested.
+        # Pin engine main thread + bump priority if requested.
         self._apply_thread_priority(label="engine")
 
         try:
-            # v0.5.2: open pacat under the lock + start writer/stderr/watchdog
+            # Open pacat under the lock + start writer/stderr/watchdog
             # threads before the first inference. The writer queue is sized
             # so the engine can sprint ahead of pacat for ~2 s without
             # blocking, then pressures back through queue_full_events.
             initial_proc = self._open_pacat()
             with self._pacat_lock:
                 self._pacat_proc = initial_proc
-            # v0.6.7 part 3 - prime the playback backend's stream buffer
-            # with `prime_silence_seconds` of zeros before any real audio.
-            # Without priming, the buffer steady-state oscillates 0 → chunk
-            # → 0 → chunk; engine writer jitter (~30 ms std) pushes the
-            # buffer to 0 frequently → pacat reports xruns and outputs one
-            # PipeWire quantum (~21-43 ms) of silence per underrun. With a
-            # 1x chunk pre-roll, the buffer floor lifts above 0 and only
-            # outsized jitter (>chunk_seconds) can underrun.
-            # Trade-off: this adds prime_silence_seconds to mic-to-app
-            # wall-clock latency. Default 0.25 s matches chunk_seconds -
-            # smallest pre-roll that fully bridges typical jitter.
+            # Prime the playback backend's stream buffer with `prime_silence_seconds` of
+            # zeros before any real audio. Without priming, the buffer oscillates 0 → chunk
+            # → 0 → chunk, and engine writer jitter (~30 ms std) can push it to 0: pacat
+            # reports an xrun and outputs one PipeWire quantum (~21-43 ms) of silence. A
+            # pre-roll of one chunk lifts the floor above 0, so only jitter larger than a
+            # chunk can underrun. The cost is prime_silence_seconds of extra mic-to-app
+            # latency.
             prime_n = int(self.cfg.sink_rate * self.cfg.prime_silence_seconds)
             if prime_n > 0 and initial_proc.stdin is not None:
                 silence = np.zeros(prime_n * self.cfg.output_channels, dtype=np.float32).tobytes()
-                # B12 / corr-011: take `_pacat_lock` for the prime-silence
-                # write. Pre-v0.8.0 this was safe by accident (writer/watchdog
-                # threads weren't started yet at this point in start()), but
-                # the order was fragile. Locking makes it explicit so a
-                # future reorder doesn't introduce a race.
+                # Take `_pacat_lock` for the prime-silence write. The writer/watchdog
+                # threads haven't started yet at this point, but locking keeps it safe if
+                # the order in start() ever changes.
                 with self._pacat_lock, contextlib.suppress(BrokenPipeError, OSError):
                     initial_proc.stdin.write(silence)
                     initial_proc.stdin.flush()
@@ -945,14 +860,11 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
             )
             self._watchdog_thread.start()
 
-            # v0.10.0-rc3 - GPU keep-alive thread (default off). Spawns
-            # only in legacy in-process mode where we own `_cv` directly;
-            # the IPC subprocess mode keeps the GPU warm via its own
-            # constant-rate inference and doesn't need the keepalive.
-            # v0.11.0 - torch separate-stream keepalive takes precedence
-            # over the rc3 ORT-stream version when either is enabled. The
-            # rc3 version remains as a no-torch fallback for environments
-            # where torch isn't installed.
+            # GPU keep-alive thread (default off). Spawns only in in-process mode where we
+            # own `_cv` directly; the subprocess mode keeps the GPU warm via its own
+            # constant-rate inference. The torch separate-stream keepalive takes precedence
+            # over the ORT-stream version when either is enabled. The ORT version is the
+            # fallback for environments where torch isn't installed.
             _, torch_keepalive_on = self._resolve_anti_jitter_flags()
             if torch_keepalive_on and not self.cfg.inference_subprocess:
                 self._torch_keepalive_thread = threading.Thread(
@@ -966,11 +878,9 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
                 and not self.cfg.inference_subprocess
                 and self._cv is not None
             ):
-                # Legacy rc3 ORT-stream keepalive - only spun up when
-                # torch keepalive is OFF AND the rc3 knob is explicitly
-                # set. Allocate the dummy input once, here, so the
-                # warmup pass in _keepalive_loop doesn't allocate on
-                # the hot path.
+                # ORT-stream keepalive: only spun up when the torch keepalive is OFF AND its
+                # own knob is set. Allocate the dummy input once, here, so the warmup pass
+                # in _keepalive_loop doesn't allocate on the hot path.
                 self._keepalive_input = np.zeros(self.cfg.gpu_keepalive_input_len, dtype=np.float32)
                 self._keepalive_thread = threading.Thread(
                     target=self._keepalive_loop, name="woys-keepalive", daemon=True
@@ -984,26 +894,18 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
                 dtype="float32",
                 device=self.cfg.input_device,
             )
-            # the monitor stream
-            # lifecycle now lives in `_monitor_writer_loop` (spawned
-            # from `_worker_preamble`). The pre-fix eager-open here
-            # is gone -- the dedicated thread opens / closes the
-            # stream as cfg.monitor toggles, and writes go through
-            # the bounded queue.
+            # The monitor stream lifecycle lives in `_monitor_writer_loop` (spawned from
+            # `_worker_preamble`): that thread opens / closes the stream as cfg.monitor
+            # toggles, and writes go through the bounded queue.
 
-            # v0.7.0-rc4 - input-gate hysteresis state. The gate must
-            # observe ≥`input_gate_hysteresis_ms` of continuously-below
-            # threshold input before it fires; voice transients (brief
-            # dips between syllables, plosive onsets, fricative onsets)
-            # no longer trigger zero-emission. `gate_below_since` is
-            # the perf_counter time of the first below-threshold sample
-            # in the current run (None when above threshold).
+            # Input-gate hysteresis state. The gate must observe ≥`input_gate_hysteresis_ms`
+            # of continuously-below threshold input before it fires, so brief dips in speech
+            # don't trigger zero-emission. `gate_below_since` is the perf_counter time of
+            # the first below-threshold sample in the current run (None when above
+            # threshold).
             gate_below_since: float | None = None
             hysteresis_s = max(0.0, self.cfg.input_gate_hysteresis_ms / 1000.0)
-            # B31 / corr-016: documented disable sentinel is -200.0 dBFS;
-            # use it. The pre-v0.8.0 `> -120.0` cutoff was a magic number
-            # (and gave qualitatively-different behavior for -120.0 vs
-            # -119.999 - a value that should be a no-op kill threshold).
+            # -200.0 dBFS is the documented value that disables the gate.
             gate_thresh = (
                 10.0 ** (self.cfg.input_gate_dbfs / 20.0)
                 if self.cfg.input_gate_dbfs > -200.0
@@ -1012,28 +914,24 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
 
             with in_stream:
                 while not self._stop_event.is_set():
-                    # v0.4.1: pick up any queued model swap before reading
+                    # Pick up any queued model swap before reading
                     # the next mic chunk. Owns _rvc on this thread, so no
                     # race with _infer below.
                     self._maybe_swap_model()
-                    # drain any
+                    # Drain any
                     # multi-field cfg apply queued by `request_cfg_
                     # update()` so the rest of this chunk sees a
                     # consistent view of all queued fields. Cheap when
                     # the queue is empty (one bool check inside a lock).
                     self._maybe_apply_pending_cfg()
-                    # v0.7.0-rc4 - capture the overflow flag PortAudio
-                    # returns when its internal ring buffer overran
-                    # since the previous read. Pre-rc4 this was tuple-
-                    # unpacked into `_` and lost; area 01 of the audit
-                    # flagged it as a silent mic-side drop site
-                    # invisible to every existing counter.
+                    # Keep the overflow flag PortAudio returns when its internal ring buffer
+                    # overran since the previous read. Without it, samples lost on the mic
+                    # side are invisible to every other counter.
                     #
-                    # v0.7.0-rc6 - wrapped with timing so we can attribute
-                    # producer-side cadence variance to the mic read vs
-                    # processing vs handoff. Steady-state mic_read_ms
-                    # should hover near chunk_seconds * 1000; variance
-                    # reflects ALSA period scheduling + USB iso jitter.
+                    # Timed so that producer-side cadence variance can be attributed to the
+                    # mic read, the processing or the handoff. Steady-state mic_read_ms
+                    # should hover near chunk_seconds * 1000; variance reflects ALSA period
+                    # scheduling + USB iso jitter.
                     t_mic_pre = time.perf_counter()
                     data, overflowed = in_stream.read(chunk_mic)
                     mic_read_ms = (time.perf_counter() - t_mic_pre) * 1000.0
@@ -1045,14 +943,14 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
                             self.stats.input_overflows += 1
                     audio = data.reshape(-1).astype(np.float32, copy=False)
 
-                    # v0.5.1: software input pre-attenuation. Default 0 dB
+                    # Software input pre-attenuation. Default 0 dB
                     # is a no-op (skip the multiply). Negative values trim
                     # hot mics so RVC doesn't amplify clipping as harsh
                     # distortion. RMS is measured AFTER the gain so the
                     # stat reflects what the model actually sees.
                     if self.cfg.input_gain_db != 0.0:
                         audio = audio * np.float32(10.0 ** (self.cfg.input_gain_db / 20.0))
-                        # B21 / audio-007: positive `input_gain_db` can push
+                        # Positive `input_gain_db` can push
                         # samples beyond ±1.0; the RVC encoders see garbage on
                         # out-of-range input. Hard-clip post-gain so the
                         # vocoder always sees in-range audio. Users who want
@@ -1061,16 +959,15 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
                         if self.cfg.input_gain_db > 0.0:
                             np.clip(audio, -1.0, 1.0, out=audio)
 
-                    # v0.14.0 (area 3 / C081): np.dot(a,a)/n is ~5x faster
+                    # Np.dot(a,a)/n is ~5x faster
                     # than sqrt(mean(a**2)) and avoids allocating an N-element
                     # squared-intermediate per chunk on the hot path.
                     rms = float(np.sqrt(np.dot(audio, audio) / audio.size))
                     self.stats.last_input_rms = rms
 
-                    # v0.7.0-rc4 - gate with hysteresis. Below threshold
-                    # alone is no longer enough to fire; the gate has to
-                    # see hysteresis_s of continuous below-threshold
-                    # input first. Above threshold resets the timer.
+                    # Gate with hysteresis. Below threshold alone is not enough to fire; the
+                    # gate has to see hysteresis_s of continuous below-threshold input
+                    # first. Above threshold resets the timer.
                     now = time.perf_counter()
                     if rms < gate_thresh:
                         if gate_below_since is None:
@@ -1101,10 +998,9 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
                     )
 
                     t_inf = time.perf_counter()
-                    # Streaming path uses SOLA + input history (Phase B). When
-                    # `sola_enabled=False`, _process_streaming_16k still routes
-                    # the model call through the history buffer but skips the
-                    # crossfade - useful for A/B perf comparisons.
+                    # Streaming path uses SOLA + input history. When `sola_enabled=False`,
+                    # _process_streaming_16k still routes the model call through the history
+                    # buffer but skips the crossfade; useful for performance comparisons.
                     out_native = self._safe_process_streaming_16k(audio16)
                     inf_ms = (time.perf_counter() - t_inf) * 1000
 
@@ -1117,11 +1013,10 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
                         # resampler buffer fill - emit nothing yet.
                         continue
 
-                    # `out_native` is at the loaded RVC model's native sample
-                    # rate (16k for amitaro, 40k for most v2 voices, etc.).
-                    # v0.6.7: stream resampling preserves filter state across
-                    # chunks so consecutive chunks splice without the 4 Hz
-                    # warm-up artifact (`docs/11-microcuts-bug.md`).
+                    # `out_native` is at the loaded RVC model's native sample rate (40k for
+                    # most v2 voices). Stream resampling preserves filter state across
+                    # chunks, so consecutive chunks splice without a warm-up artifact at the
+                    # chunk rate.
                     out48 = (
                         self._resampler_out.process(out_native)
                         if self._resampler_out is not None
@@ -1133,16 +1028,14 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
                         # write - the next chunk will produce extra samples.
                         continue
 
-                    # v0.5.2: hand off to writer thread (non-blocking enqueue).
+                    # Hand off to writer thread (non-blocking enqueue).
                     # The watchdog respawns pacat if it dies - main loop
                     # never raises out of the loop on a transient pacat fault.
                     #
-                    # v0.7.0-rc6 - wrapped with timing. enqueue_lag_ms
-                    # covers _to_sink_bytes (numpy convert) + put_nowait
-                    # (queue insert). Should be sub-ms in steady state;
-                    # spikes mean GC pause / GIL contention / queue
-                    # backpressure (which would also bump
-                    # `queue_full_events`).
+                    # Timed: enqueue_lag_ms covers _to_sink_bytes (numpy convert) +
+                    # put_nowait (queue insert). Should be sub-ms in steady state; spikes
+                    # mean GC pause / GIL contention / queue backpressure (which would also
+                    # bump `queue_full_events`).
                     t_enq_pre = time.perf_counter()
                     self._enqueue_chunk(self._to_sink_bytes(out48))
                     enq_lag_ms = (time.perf_counter() - t_enq_pre) * 1000.0
@@ -1150,28 +1043,19 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
                     with self._stats_lock:
                         self.stats._recent_enqueue_lag_ms.append(enq_lag_ms)
 
-                    # v0.7.0-rc5 - pull SOLA's threshold-fallback count
-                    # into engine stats. The rc4 `sola_drain_ms` (zero-
-                    # pad bookkeeping) is gone because the pad itself is
-                    # gone - SOLA emits constant-size chunks now. A
-                    # non-zero fallback count means the alignment search
-                    # is giving up (peak corr below threshold); it's a
-                    # diagnostic, not a cuts driver.
+                    # Pull SOLA's threshold-fallback count into engine stats. A non-zero
+                    # count means the alignment search is giving up (peak corr below
+                    # threshold). It is a diagnostic: SOLA emits constant-size chunks either
+                    # way, so it doesn't cause cuts.
                     if self._sola is not None:
                         self.stats.sola_fallback_count = self._sola.fallback_count
-                        # F-31-05: far-edge-clipped peak count.
+                        # Far-edge-clipped peak count.
                         self.stats.sola_search_clipped = self._sola.search_window_clipped
 
-                    # push to the
-                    # bounded monitor queue (non-blocking). The
-                    # dedicated `_monitor_writer_loop` thread owns
-                    # the sd.OutputStream lifecycle + drains the
-                    # queue. Queue overflow counts as a monitor
-                    # drop (the user's self-monitor glitches but
-                    # the engine main thread is NEVER blocked).
-                    # Pre-fix the open/close + synchronous write
-                    # happened here on the engine main thread; a
-                    # slow host sink stalled the engine.
+                    # Push to the bounded monitor queue (non-blocking). The dedicated
+                    # `_monitor_writer_loop` thread owns the sd.OutputStream lifecycle +
+                    # drains the queue. Queue overflow counts as a monitor drop: the
+                    # self-monitor glitches, but the engine main thread is NEVER blocked.
                     if self.cfg.monitor:
                         try:
                             self._monitor_queue.put_nowait(out48)
@@ -1182,7 +1066,7 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
                     total_ms = (time.perf_counter() - t_total) * 1000
                     with self._stats_lock:
                         self.stats.chunks_processed += 1
-                        # clear a stale
+                        # Clear a stale
                         # `last_error` once one full `chunk_seconds` has
                         # elapsed without a new failure write. The error
                         # ring (`error_history`) keeps the historical
@@ -1197,7 +1081,7 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
                         ):
                             self.stats.last_error = None
                             self.stats.last_error_ts = None
-                    # B63 / arch-012: optional periodic gc.collect(0) for users
+                    # Optional periodic gc.collect(0) for users
                     # who run multi-hour sessions and observe heap growth.
                     # Default off (engine_periodic_gc_chunks=0).
                     if self.cfg.engine_periodic_gc_chunks > 0 and (
@@ -1213,10 +1097,9 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
                     if total_ms > self.cfg.chunk_seconds * 1000.0:
                         with self._stats_lock:
                             self.stats.late_chunks += 1
-                        # v0.6.9 round 5 - capture per-stage breakdown for
-                        # postmortem of which session caused the outlier.
-                        # Capped at 50 entries so memory doesn't grow without
-                        # bound on a degraded GPU.
+                        # Capture the per-stage breakdown so it is clear later which session
+                        # caused the outlier. Capped at 50 entries so memory doesn't grow
+                        # without bound on a degraded GPU.
                         self.stats.slow_chunk_log.append(
                             {
                                 "chunk_idx": float(self.stats.chunks_processed),
@@ -1230,14 +1113,12 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
                         )
                         if len(self.stats.slow_chunk_log) > 50:
                             self.stats.slow_chunk_log.pop(0)
-                    # v0.7.0-rc8 - tail-chunk capture, gated on inference
-                    # time alone (not total_ms). Fires when inf_ms is more
-                    # than 2x the running p50 of `_recent_inference`, which
-                    # has been pre-this-chunk's-append at the bottom of the
-                    # loop. Skip until the deque has ≥16 prior samples so
-                    # the threshold is stable. Captures input-shape and
-                    # per-session-stage data so we can read what slow
-                    # chunks have in common after a Telegram run.
+                    # Tail-chunk capture, gated on inference time alone (not total_ms).
+                    # Fires when inf_ms is more than 2x the running p50 of
+                    # `_recent_inference` (which doesn't contain this chunk yet: the append
+                    # is at the bottom of the loop). Skip until the deque has ≥16 prior
+                    # samples so the threshold is stable. Captures input-shape and
+                    # per-session-stage data to show what slow chunks have in common.
                     if len(self.stats._recent_inference) >= 16:
                         sorted_inf = sorted(self.stats._recent_inference)
                         inf_p50 = sorted_inf[len(sorted_inf) // 2]
@@ -1268,13 +1149,13 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         except Exception as e:
             self.record_error(f"{type(e).__name__}: {e}")
             self.stats.running = False
-            # mark this as a crash, not a clean
+            # Mark this as a crash, not a clean
             # stop, so the headless `cmd_engine` loop can break + exit
             # non-zero instead of printing frozen stats for the full
             # --seconds.
             self.stats.crashed = True
         finally:
-            # v0.5.2: flush SOLA tail through the writer queue, then drain
+            # Flush SOLA tail through the writer queue, then drain
             # the queue, then tear down the writer/watchdog/stderr threads,
             # then close pacat.
             if self._sola is not None:
@@ -1291,7 +1172,7 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
                 deadline = time.perf_counter() + 1.0
                 while time.perf_counter() < deadline and not self._writer_queue.empty():
                     time.sleep(0.02)
-            # monitor stream
+            # Monitor stream
             # teardown moved to `_monitor_writer_loop`'s exit. That
             # thread sees `_stop_event` set + closes its own stream
             # before exiting.

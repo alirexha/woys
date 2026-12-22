@@ -1,14 +1,11 @@
 """Shared thread-priority helper.
 
-B47 / quality-013: pre-v0.8.0, `engine._apply_thread_priority` and
-`inference_worker._try_set_rt_priority` were near-duplicates with
-slightly different semantics (the engine wrote to `stats.last_error`,
-the child returned a string). Both implemented the same SCHED_FIFO →
-nice(-10) → warning fallback ladder.
+One place for the SCHED_FIFO → nice(-10) → warning fallback ladder, shared by the engine
+threads and the inference child process.
 
 This module is the single canonical implementation. Engine + child
 both call `try_set_realtime_priority`. Engine reports failures via
-`stats.priority_warnings` (B28); child reports via the child→parent
+`stats.priority_warnings`; child reports via the child→parent
 RESP_ERROR channel.
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.

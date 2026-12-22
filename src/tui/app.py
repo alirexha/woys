@@ -8,8 +8,8 @@ Keys
   t       toggle engine on/off
   +/-     pitch shift up/down (1 semitone)
   0       reset pitch shift
-  p       cycle through saved profiles  (v0.3.0)
-  m       toggle the self-monitor output stream  (v0.13.1)
+  p       cycle through saved profiles
+  m       toggle the self-monitor output stream
   s       force-save config
   ?       show this key map in a modal overlay
   q       quit
@@ -73,12 +73,10 @@ _REFRESH_STARTUP_TICKS = 8
 # toasts, further taps stay silent so the toast doesn't spam.
 _PITCH_WARN_ST = 24
 
-# "no mic signal" hint. `_refresh_stats`
-# ticks at 0.25 s and reads `stats.last_input_rms`. If the engine is
-# running but RMS stays below `_MIC_SILENCE_RMS` for `_MIC_SILENCE_TICKS`
-# consecutive ticks (~6 s), the StatusPanel renders a hint and a single
-# toast fires. Pre-fix a dead/muted mic looked indistinguishable from a
-# normal quiet moment in the meter alone (the bar simply stayed empty).
+# "No mic signal" hint. `_refresh_stats` ticks at 0.25 s and reads `stats.last_input_rms`.
+# If the engine is running but RMS stays below `_MIC_SILENCE_RMS` for `_MIC_SILENCE_TICKS`
+# consecutive ticks (~6 s), the StatusPanel renders a hint and a single toast fires. The
+# meter alone can't tell a dead/muted mic from a normal quiet moment.
 _MIC_SILENCE_RMS = 0.001
 _MIC_SILENCE_TICKS = 24
 
@@ -90,10 +88,9 @@ _SWAP_WAIT_S = 10.0
 def _fmt_age(seconds: float) -> str:
     """Format a duration as a short, human-readable age suffix.
 
-    Used by the StatusPanel error banner so the reader can tell a stale
-    "happened 4 minutes ago" failure from a fresh one. Rendered next to
-    the error string; the timestamp itself lives on `EngineStats.
-    last_error_ts` (F-23-14, commit-075).
+    Used by the StatusPanel error banner so the reader can tell a stale "happened 4 minutes
+    ago" failure from a fresh one. Rendered next to the error string; the timestamp itself
+    lives on `EngineStats.last_error_ts`.
     """
     if seconds < 1.0:
         return "now"
@@ -148,16 +145,12 @@ class HelpScreen(ModalScreen[None]):
 
 
 class ShutdownScreen(ModalScreen[None]):
-    """a persistent "shutting down…"
+    """A persistent "shutting down…"
     overlay so the quit feedback survives the 2-10 s teardown window.
 
-    Pre-fix `action_quit` fired a `notify("shutting down…")` toast then
-    awaited `engine.stop()` via `asyncio.to_thread` (the F-13-03 fix).
-    The toast fades after ~3 s -- mid-teardown the user sees the
-    pre-quit screen still rendered with a "RUNNING" indicator stuck on
-    the last refresh tick, and no signal that the app is intentionally
-    not responding. Pressing `q` again in confusion attempts a second
-    quit; Ctrl-C looks like the app froze.
+    Teardown can take several seconds. A toast fades after ~3 s, and then the user would see
+    the old screen with a "RUNNING" indicator stuck on the last refresh tick and no sign
+    that the app is shutting down.
 
     A modal screen suppresses BINDINGS on the parent stack and renders
     a centred box until the app actually exits, so the eyes-only viewer
@@ -216,7 +209,7 @@ class StatusPanel(Static):
         mic_silent: bool = False,
         warmup_stage: str = "",
     ) -> str:
-        # an idle/stopped engine
+        # An idle/stopped engine
         # previously rendered "○ status: stopped" with no next-step.
         # First-run users had no on-screen prompt that the engine even
         # COULD be started from this view -- the only way to find out
@@ -244,15 +237,14 @@ class StatusPanel(Static):
         # Names and error text come from config.toml, file names and
         # exceptions: escape them so a stray `[` can't break the render.
         prof = f"[italic]{escape(profile)}[/]" if profile else "[dim](none)[/]"
-        # render the error with an age
-        # so the user can tell a stale 4-minute-old transient from a
-        # fresh failure. `error_age_s` is None when the engine has not
-        # populated `last_error_ts` yet (older pickle, pre-fix readers).
+        # Render the error with an age so the user can tell a stale 4-minute-old transient
+        # from a fresh failure. `error_age_s` is None when the engine has not populated
+        # `last_error_ts` yet.
         err = ""
         if error:
             age = f" [dim]({_fmt_age(error_age_s)})[/dim]" if error_age_s is not None else ""
             err = f"\n[bold red]error:[/] {escape(error)}{age}"
-        # a persistent on-panel
+        # A persistent on-panel
         # banner for "engine running, mic dead" -- the toast that fires
         # on the threshold crossing fades, but the StatusPanel must
         # still tell the eyes-only viewer why their voice isn't going
@@ -275,7 +267,7 @@ class StatusPanel(Static):
 
 
 class LatencyPanel(Static):
-    """Mid latency block: avg work per chunk, avg inference, v0.5.2 audio-health row."""
+    """Mid latency block: avg work per chunk, avg inference, audio-health row."""
 
     DEFAULT_CSS = """
     LatencyPanel { padding: 1 2; border: round $accent; height: 8; }
@@ -292,7 +284,7 @@ class LatencyPanel(Static):
         jitter_ms: float = 0.0,
         underruns: int = 0,
     ) -> str:
-        # v0.5.2: highlight any non-zero xrun count in red - the user
+        # Highlight any non-zero xrun count in red - the user
         # listens to the audio in another window, this is their visual
         # check that the session is clean. `xruns` only moves on the pacat
         # backend; the default native-pw helper reports `underruns`.
@@ -310,10 +302,7 @@ class LatencyPanel(Static):
 
 
 class WoysApp(App[int]):
-    # v0.13.1 - explicit TITLE so Textual's header doesn't fall back to
-    # the class name. The class was named VCClientApp pre-v0.6.0 (when
-    # the package was vcclient-cachy); rename followed the v0.6.0
-    # rebrand to woys.
+    # Explicit TITLE so Textual's header doesn't fall back to the class name.
     TITLE = "woys"
 
     CSS = """
@@ -361,7 +350,7 @@ class WoysApp(App[int]):
         if monitor is not None and monitor != self.cfg.monitor:
             self._session_overrides["monitor"] = self.cfg.monitor
             self.cfg.monitor = monitor
-        # v0.4.1: honor cfg.rvc_model on startup. Empty string ⇒ use the
+        # Honor cfg.rvc_model on startup. Empty string ⇒ use the
         # engine's default (the sample voice). Any path that doesn't exist
         # also falls back so a stale config.toml doesn't brick the engine;
         # on_mount reports that fallback, since a different voice going out
@@ -376,8 +365,7 @@ class WoysApp(App[int]):
             if self.cfg.rvc_model and Path(self.cfg.rvc_model).exists()
             else DEFAULT_RVC_MODEL
         )
-        # one forwarding helper, not a
-        # hand-written EngineConfig(...) block. The helper iterates
+        # One forwarding helper for every entry point. It iterates
         # USER_VISIBLE_ENGINE_FIELDS, so a new user-tunable field is
         # forwarded to every entry point by adding it to that one tuple.
         self.engine = engine or RealtimeEngine(
@@ -386,11 +374,11 @@ class WoysApp(App[int]):
         self.no_pw_setup = no_pw_setup
         self.pitch = self.cfg.f0_up_key
         self._control = ControlServer(self._handle_control)
-        # v0.5.0: async job table for slow socket commands (MODEL / PROFILE).
+        # Async job table for slow socket commands (MODEL / PROFILE).
         self._jobs = JobRegistry()
-        # v0.3.0: track active profile so the status panel + cycle key know.
+        # Track active profile so the status panel + cycle key know.
         self._active_profile: str | None = None
-        # v0.5.0: track swap targets so the TUI can show "loading X..."
+        # Track swap targets so the TUI can show "loading X..."
         # while a swap is in flight (~10 ms cached, ~600 ms cold). A list,
         # not one slot: jobs overlap, and the first to finish must not hide
         # one still loading. Job threads write it, the refresh tick reads.
@@ -402,17 +390,15 @@ class WoysApp(App[int]):
         # logged + counted instead of being swallowed by a bare `pass`.
         self._refresh_ticks = 0
         self._refresh_errors = 0
-        # mic-silence detector state.
-        # `_silence_ticks` counts consecutive refresh ticks where the
-        # engine is running but `last_input_rms < _MIC_SILENCE_RMS`;
-        # `_silence_warned` gates the one-shot toast so the user gets
-        # one explicit nudge per silence episode, not one every tick.
+        # Mic-silence detector state. `_silence_ticks` counts consecutive refresh ticks
+        # where the engine is running but `last_input_rms < _MIC_SILENCE_RMS`;
+        # `_silence_warned` gates the one-shot toast so the user gets one explicit nudge per
+        # silence episode, not one every tick.
         self._silence_ticks = 0
         self._silence_warned = False
-        # track which extreme of the
-        # ±_PITCH_WARN_ST window the user has already been warned about,
-        # so a tap-key drag past the threshold toasts ONCE per crossing
-        # rather than every tap.
+        # Track which extreme of the ±_PITCH_WARN_ST window the user has already been warned
+        # about, so a tap-key drag past the threshold toasts ONCE per crossing rather than
+        # every tap.
         self._pitch_warned_high = False
         self._pitch_warned_low = False
         # track
@@ -427,13 +413,9 @@ class WoysApp(App[int]):
         self._quitting = False
 
     def on_mount(self) -> None:
-        # a PipeWire-setup failure is BLOCKING.
-        # Pre-fix this recorded an 8 s toast then fell straight through to
-        # autostart -- the app showed a green RUNNING status on a setup
-        # with no woys-mic device (degraded behavior pretending
-        # all is fine, on the product's core function, on the *default*
-        # `woys` invocation). Now: no autostart, and a persistent error on
-        # the status panel (rendered every refresh tick) with the remedy.
+        # A PipeWire-setup failure is BLOCKING: no autostart, and a persistent error on the
+        # status panel (rendered every refresh tick) with the remedy. Without a woys-mic
+        # device a green RUNNING status would be wrong.
         if self._missing_model is not None:
             msg = (
                 f"configured model not found: {self._missing_model} -- using the "
@@ -449,8 +431,7 @@ class WoysApp(App[int]):
             try:
                 VirtualMic().ensure()
             except (PipeWireError, OSError, subprocess.SubprocessError) as e:
-                # F-CX6-02: broadened from `PipeWireError` only -- an OSError
-                # / SubprocessError from the pactl shell-out is the same
+                # Not only `PipeWireError`: an OSError / SubprocessError from the pactl shell-out is the same
                 # "virtual mic not loaded" outcome.
                 pw_ok = False
                 msg = (
@@ -511,11 +492,8 @@ class WoysApp(App[int]):
                 f"avg_inf_ms={s.avg_inference_ms:.1f} "
                 f"max_total_ms={s.max_total_ms:.1f} "
                 f"late_chunks={s.late_chunks}/{s.chunks_processed} "
-                # v0.7.0-rc4/rc5 - silent-drop counters. rc5 dropped
-                # `sola_drain_ms` (zero-pad bookkeeping) - see
-                # internal notes. `sola_fallback`
-                # now means "alignment search gave up" only; it doesn't
-                # affect emit length under rc5's constant-output SOLA.
+                # Silent-drop counters. `sola_fallback` means "alignment search gave up"
+                # only; it doesn't affect emit length.
                 f"gated={s.gated_chunks} "
                 f"input_overflows={s.input_overflows} "
                 f"nan_chunks={s.nan_chunks} "
@@ -524,12 +502,10 @@ class WoysApp(App[int]):
                 f"dropped={s.dropped_chunks}"
             )
         if cmd == "SLOW":
-            # v0.6.9 round 5 - dump slow_chunk_log to a file the user can cat.
-            # Socket reply stays small; full breakdown lives on disk so multi-
-            # line output isn't truncated by the recv buffer.
-            # B13 / corr-012 / sec-002: write under XDG_RUNTIME_DIR (mode 0700
-            # by spec) instead of `/tmp/woys-slow-chunks.txt` (predictable
-            # path, symlink-attackable on multi-user systems).
+            # Dump slow_chunk_log to a file the user can cat. Socket reply stays small; full
+            # breakdown lives on disk so multi-line output isn't truncated by the recv
+            # buffer. Written under XDG_RUNTIME_DIR (mode 0700 by spec) instead of a
+            # predictable /tmp path, which could be symlink-attacked on multi-user systems.
             from tui.control import runtime_path
 
             log = list(self.engine.stats.slow_chunk_log)
@@ -572,20 +548,16 @@ class WoysApp(App[int]):
             # swap and waits for the worker to apply it.
             def do_swap() -> None:
                 self._swap_begin(new_path.name)
-                # capture the PER-CALL
-                # `_SwapRequest`. Pre-F-03-02 the waiter watched a
-                # shared `engine._swap_done` which released ALL pending
-                # waiters on the first completion -- rapid swaps
-                # reported false-done. Pre-F-23-17 the request held
-                # only the completion event; a failed swap recorded
-                # nothing the TUI could read, so the user saw "loading
-                # X..." then the old voice with no error.
+                # Capture the PER-CALL `_SwapRequest`, not a shared event: with rapid swaps,
+                # a shared event would report every one as done after the first completion.
+                # The request also carries the error, so a failed swap can be shown instead
+                # of silently keeping the old voice.
                 req_holder: list[_SwapRequest] = []
 
                 def apply_main() -> None:
                     req_holder.append(self.engine.request_model_swap(new_path))
                     self.cfg.rvc_model = str(new_path.resolve())
-                    # v0.5.0: model swap also updates the active profile name
+                    # Model swap also updates the active profile name
                     # if a profile saved that exact rvc_model exists. This
                     # keeps STATUS's profile= field in sync with reality.
                     matched = self._profile_for_model_path(new_path)
@@ -614,7 +586,7 @@ class WoysApp(App[int]):
                 def apply_main() -> None:
                     req_holder.append(self._apply_profile_named(target))
 
-                # wait on the PER-CALL request the profile-apply returned
+                # Wait on the PER-CALL request the profile-apply returned
                 # (None if the model didn't change -- nothing to wait for).
                 # An unknown profile raises out of call_from_thread.
                 try:
@@ -653,17 +625,12 @@ class WoysApp(App[int]):
     # ---- actions ------------------------------------------------------------
 
     def action_toggle_engine(self) -> None:
-        """a running engine.stop() can take up to
-        ~10 s (engine._thread join 2 s + InferenceClient kill ladder
-        3.5 s + gc.collect + GPU clock-lock revert subprocess.run
-        timeout 4 s). Pre-fix this method called `self.engine.stop()`
-        synchronously on Textual's event-loop thread, freezing the UI
-        (the `set_interval` callback could not fire) and showing a
-        frozen "RUNNING" indicator. The fix: offload the stop to a
-        worker thread; render a "stopping..." notification
-        immediately so the user knows the action took. The success
-        notification fires when the worker finishes (via
-        `call_from_thread` so it lands on the event loop)."""
+        """A running engine.stop() can take up to ~10 s (engine._thread join 2 s +
+        InferenceClient kill ladder 3.5 s + gc.collect + GPU clock-lock revert
+        subprocess.run timeout 4 s). Calling it on Textual's event-loop thread would freeze
+        the UI, so it runs in a worker thread; a "stopping..." notification renders
+        immediately so the user knows the action took. The success notification fires when
+        the worker finishes (via `call_from_thread` so it lands on the event loop)."""
         self._toggle_engine()
 
     def _toggle_engine(self) -> str | None:
@@ -691,12 +658,10 @@ class WoysApp(App[int]):
         """Start the engine. Returns True on success, False if start failed
         (the failure is surfaced via `notify()` + `stats.last_error`).
 
-        `engine.start()` can raise on common
-        first-run failures -- missing model (`FileNotFoundError`), a broken
-        CUDA EP (`CpuFallbackError` <: `RuntimeError`), a missing PipeWire
-        sink (`PipeWireError`). Pre-fix that propagated out of `on_mount`
-        (a raw traceback crashing the TUI mount) or out of the toggle
-        action. This mirrors the `on_mount` `VirtualMic` handler exactly.
+        `engine.start()` can raise on common first-run failures: missing model
+        (`FileNotFoundError`), a broken CUDA EP (`CpuFallbackError` <: `RuntimeError`), a
+        missing PipeWire sink (`PipeWireError`). Show them instead of crashing the TUI with
+        a raw traceback, like the `on_mount` `VirtualMic` handler does.
         """
         self.engine.cfg.f0_up_key = int(self.pitch)
         try:
@@ -708,24 +673,20 @@ class WoysApp(App[int]):
         return True
 
     def _apply_pitch(self, new_pitch: int) -> None:
-        """unified pitch-set path so
-        every pitch action emits the same toast + the F-23-15 soft-warn
-        check, instead of three identical assignment blocks. Pre-fix
-        action_pitch_up/down/reset duplicated four-line bodies and the
-        only feedback was the next refresh tick updating the StatusPanel
-        -- so a tap-key user with their eyes on Discord had no idea
-        whether `+` registered."""
+        """Unified pitch-set path so every pitch action emits the same toast + the soft-warn
+        check. The toast matters: a user who looks at another window would otherwise not
+        know whether `+` registered."""
         requested = new_pitch
         new_pitch = max(-_PITCH_WARN_ST, min(_PITCH_WARN_ST, new_pitch))
         self.pitch = new_pitch
         self.engine.cfg.f0_up_key = new_pitch
         self.cfg.f0_up_key = new_pitch
         mark_override(self.cfg, "f0_up_key")
-        # F-23-11: one-line toast on every pitch change so the action is
+        # One-line toast on every pitch change so the action is
         # not silent. Short timeout -- the rapid + / - users do not want
         # a stacking toast queue.
         self.notify(f"pitch {new_pitch:+d} st", severity="information", timeout=1.5)
-        # F-23-15: say why the pitch stopped at ±_PITCH_WARN_ST, once per
+        # Say why the pitch stopped at ±_PITCH_WARN_ST, once per
         # crossing.
         if requested > _PITCH_WARN_ST:
             if not self._pitch_warned_high:
@@ -760,14 +721,14 @@ class WoysApp(App[int]):
         self._apply_pitch(0)
 
     def action_help(self) -> None:
-        """open the HelpScreen modal.
+        """Open the HelpScreen modal.
         The footer renders the binding labels but truncates on narrow
         terminals and never spells out what each action does; this
         modal gives the full list with a one-line gloss per binding."""
         self.push_screen(HelpScreen())
 
     def action_toggle_monitor(self) -> None:
-        """v0.13.1 - toggle the engine's self-monitor stream (writes a
+        """Toggle the engine's self-monitor stream (writes a
         copy of the converted audio to the host's default output so the
         user can hear themselves). Live: the engine's run-loop checks
         `self.cfg.monitor` each iteration and opens / closes the
@@ -781,12 +742,11 @@ class WoysApp(App[int]):
         self.notify(f"monitor {'on' if new_state else 'off'}", timeout=2.0)
 
     def action_cycle_profile(self) -> None:
-        """Phase 4 - cycle to the next saved profile.
+        """Cycle to the next saved profile.
 
-        v0.4.1 fix: this now actually swaps the loaded RVC model.
-        v0.5.0 polish: pressing `p` rapidly queues swaps via JobRegistry so
-        the TUI never freezes; each swap completes in order, and the
-        StatusPanel shows `loading X…` while one is in flight.
+        Swaps the loaded RVC model too. Pressing `p` rapidly queues swaps via JobRegistry so
+        the TUI never freezes; each swap completes in order, and the StatusPanel shows
+        `loading X…` while one is in flight.
         """
         if self._quitting:
             return
@@ -810,7 +770,7 @@ class WoysApp(App[int]):
             def apply_main() -> None:
                 req_holder.append(self._apply_profile_named(next_name))
 
-            # a swap failure on the cycle key surfaces through
+            # A swap failure on the cycle key surfaces through
             # record_error inside _await_swap, not only through the
             # JobRegistry status_line nobody reads for this job.
             try:
@@ -844,7 +804,7 @@ class WoysApp(App[int]):
         Runs on a JobRegistry thread. Raising is what turns the job into
         `state=error`, so `models use` / `profile use` report the failure
         instead of success. The failure also goes to record_error so the
-        StatusPanel banner and toast name it (F-23-17).
+        StatusPanel banner and toast name it.
         """
         if req is None:
             return
@@ -858,7 +818,7 @@ class WoysApp(App[int]):
             raise RuntimeError(msg)
 
     def _profile_for_model_path(self, path: Path) -> str | None:
-        """v0.5.0: reverse-lookup a saved profile whose rvc_model matches `path`.
+        """Reverse-lookup a saved profile whose rvc_model matches `path`.
 
         Used by the MODEL handler to keep `_active_profile` in sync when
         the user invokes `models use <slug>` directly. Returns the first
@@ -877,13 +837,11 @@ class WoysApp(App[int]):
         RVC model swap is queued via `request_model_swap` and takes
         effect at the next chunk boundary.
 
-        Returns the per-call `_SwapRequest` from the model swap (if a
-        swap was triggered) or `None` (if the profile didn't change the
-        active model). The PROFILE socket handler waits on
-        `req.completion` so the JobRegistry reports done only when the
-        swap actually completes, and reads `req.error` so a failed
-        swap routes to `engine.record_error()`. /
-        F-23-17. Raises LookupError for a profile that exists neither in
+        Returns the per-call `_SwapRequest` from the model swap (if a swap was triggered) or
+        `None` (if the profile didn't change the active model). The PROFILE socket handler
+        waits on `req.completion` so the JobRegistry reports done only when the swap
+        actually completes, and reads `req.error` so a failed swap routes to
+        `engine.record_error()`. Raises LookupError for a profile that exists neither in
         memory nor on disk."""
         if name not in list_profiles(self.cfg):
             # Saved by the CLI after this TUI loaded its config.
@@ -901,15 +859,11 @@ class WoysApp(App[int]):
         for key in list(self._session_overrides):
             if key in applied:
                 del self._session_overrides[key]
-        # route the multi-field
-        # cfg update through `request_cfg_update`. Pre-fix the four
-        # `self.engine.cfg.X = ...` assignments below were issued one
-        # at a time, and the engine worker reads those fields at
-        # scattered points within a single chunk -- so a profile-apply
-        # interleaved with a chunk left the engine reading a half-
-        # applied composite (e.g., new monitor flag, old pitch). The
-        # queue+drain mechanism applies all four atomically at the
-        # next chunk boundary.
+        # Route the multi-field cfg update through `request_cfg_update`. The engine worker
+        # reads those fields at scattered points within a single chunk, so writing them one
+        # at a time could leave it with a half-applied mix (e.g., new monitor flag, old
+        # pitch). The queue+drain mechanism applies all four atomically at the next chunk
+        # boundary.
         #
         # chunk_seconds / output_latency_ms still need an engine
         # restart to bite (they're set at sounddevice/pacat init) so
@@ -924,7 +878,7 @@ class WoysApp(App[int]):
             }
         )
         self.pitch = self.cfg.f0_up_key
-        # The actual model swap - this is the v0.4.1 fix.
+        # The actual model swap.
         new_model = (
             Path(self.cfg.rvc_model)
             if self.cfg.rvc_model and Path(self.cfg.rvc_model).exists()
@@ -994,25 +948,18 @@ class WoysApp(App[int]):
             self.notify("config saved", severity="information")
 
     async def action_quit(self) -> None:
-        """offload
-        the blocking teardown trio off the event loop AND render a
-        persistent overlay so the user sees something is happening for
-        the full duration of the teardown.
+        """Offload the blocking teardown trio off the event loop AND render a persistent
+        overlay so the user sees something is happening for the full duration of the
+        teardown.
 
-        F-13-03 was the offload (pre-pre-fix the loop blocked for
-        `engine.stop()` up to ~10 s, `_control.stop()` ~1.5 s join, and
-        `save_config()` fsync -- the UI froze with the last refresh
-        tick still rendered "RUNNING"). F-23-10 covers the feedback
-        gap that F-13-03 left open: the F-13-03 `notify("shutting
-        down…")` toast fades in ~3 s, so on a hot session with a 7-9 s
-        clock-lock revert the user still saw a stale RUNNING screen
-        with no signal that the app was intentionally not responding.
+        The trio is `engine.stop()` (up to ~10 s), `_control.stop()` (~1.5 s join) and the
+        `save_config()` fsync. On the event loop it would freeze the UI, and a toast alone
+        fades in ~3 s while a clock-lock revert can take 7-9 s.
 
-        Post-fix: `push_screen(ShutdownScreen())` paints the overlay
-        immediately and stays until `self.exit(0)` tears down the
-        screen stack. The three `asyncio.to_thread` awaits below keep
-        the event loop alive for set_interval ticks (which now render
-        UNDER the modal) until the teardown trio finishes.
+        `push_screen(ShutdownScreen())` paints the overlay immediately and stays until
+        `self.exit(0)` tears down the screen stack. The three `asyncio.to_thread` awaits
+        below keep the event loop alive for set_interval ticks (which now render UNDER the
+        modal) until the teardown trio finishes.
         """
         if self._quitting:
             return
@@ -1036,17 +983,13 @@ class WoysApp(App[int]):
         s = self.engine.stats
         self._refresh_ticks += 1
 
-        # surface a fresh `last_error` to the
-        # user as a toast. This is the *designed* engine-error escalation
-        # path -- it MUST run outside the widget-render `try` below. Pre-fix
-        # it sat inside a blanket `except Exception: pass`, so any widget
-        # hiccup (or an early tick before the tree was realized) silently
-        # swallowed engine errors -- a silent-fallback in the observability
-        # surface itself.
+        # Surface a fresh `last_error` to the user as a toast. This MUST run outside the
+        # widget-render `try` below: that one swallows widget errors, and engine errors must
+        # not get lost with them.
         if s.last_error and s.last_error != getattr(self, "_last_notified_error", None):
             self.notify(s.last_error, severity="error", timeout=8, markup=False)
             self._last_notified_error = s.last_error
-        # F-23-14: forget the "already notified" sentinel once the engine
+        # Forget the "already notified" sentinel once the engine
         # has cleared `last_error` (via the chunk-success auto-clear).
         # Otherwise a *different* error with the same string would never
         # re-toast.
@@ -1081,24 +1024,18 @@ class WoysApp(App[int]):
             self._silence_ticks = 0
             self._silence_warned = False
 
-        # F-23-14: relative age for the error banner. Pre-fix the
-        # StatusPanel rendered the error string with no time qualifier,
-        # so a stale 4-minute-old transient read as if it had just
-        # happened. `last_error_ts` is set under `_stats_lock` by
-        # `record_error` -- a snapshot read is OK (we only need to format
-        # an age, not synchronize against a write).
+        # Relative age for the error banner, so a stale 4-minute-old transient doesn't read
+        # as if it had just happened. `last_error_ts` is set under `_stats_lock` by
+        # `record_error`; a snapshot read is OK (we only need to format an age, not
+        # synchronize against a write).
         error_age_s: float | None = None
         if s.last_error and s.last_error_ts is not None:
             error_age_s = time.monotonic() - s.last_error_ts
 
         try:
-            # "Cold start" heuristic: engine is running but the rolling
-            # latency window hasn't stabilized yet - first ~10 chunks.
-            # Owner choice: keep the 10-chunk window even at the post-
-            # v0.12.4 chunk_seconds=0.25 default where this corresponds
-            # to ~2.5 s of warmup — the eyes-verification pass on
-            # commit-075 preferred the longer settle window over the
-            # 1-s-derived alternative (F-23-16, dropped from commit-075).
+            # "Cold start" heuristic: engine is running but the rolling latency window
+            # hasn't stabilized yet. The first 10 chunks are ~2.5 s at the default
+            # chunk_seconds=0.25.
             cold_start = bool(s.running and s.chunks_processed < 10)
             status = self.query_one("#status", StatusPanel)
             status.update(
@@ -1134,7 +1071,7 @@ class WoysApp(App[int]):
             # The widget tree isn't realized during the first few ticks --
             # that startup window is expected and silent. After it, a
             # render failure is a real problem: log it + count it, never a
-            # bare `pass` (F-08-09).
+            # bare `pass`.
             if self._refresh_ticks > _REFRESH_STARTUP_TICKS:
                 self._refresh_errors += 1
                 logging.getLogger("woys.tui").exception(
@@ -1151,13 +1088,8 @@ def run_tui(
     monitor: bool | None = None,
 ) -> int:
     cfg = load_config()
-    # the single-instance lock used to be
-    # wired only into `woys engine`. `woys run` -- the primary entry point,
-    # the one instance_lock.py's own docstring names *first* -- never
-    # acquired it, leaving the documented double-engine WoysSink corruption
-    # (reproduced in Phase 1 F17.7) reachable on the main path. Acquire it
-    # here, before WoysApp.on_mount binds the control socket or calls
-    # VirtualMic().ensure().
+    # Two engines at once corrupt WoysSink. Take the single-instance lock here, before
+    # WoysApp.on_mount binds the control socket or calls VirtualMic().ensure().
     try:
         with acquire_instance_lock():
             app = WoysApp(cfg=cfg, no_pw_setup=no_pw_setup, autostart=autostart, monitor=monitor)
@@ -1167,7 +1099,6 @@ def run_tui(
         return 2
 
 
-# v0.13.1 - back-compat alias for the pre-v0.6.0 class name. Several
-# tests (and any user scripts) still import VCClientApp from tui.app
-# directly. Safe to remove in a future major.
+# Alias for the older class name. Several tests (and any user scripts) still import
+# VCClientApp from tui.app directly.
 VCClientApp = WoysApp

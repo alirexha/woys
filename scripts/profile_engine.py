@@ -1,17 +1,10 @@
 #!/usr/bin/env python
 """Profile the woys realtime engine with py-spy.
 
-The engine sub-thread's per-chunk timing has been opaque since v0.6.x:
-LESSONS §19 documents an ~80 ms threading tax that adds wall-time on
-top of standalone-bench inference, but no profile has ever attributed
-it to specific functions. The rc4 postmortem
- flagged `writer_jitter_ms = 63.8`
-at chunk_seconds=150 ms cadence as evidence that the threading tax is
-the next P0 to attack - but doing so requires a real profile, not
-code reading.
+Inference in the engine sub-thread takes longer than in a standalone benchmark, because the
+threads share the GIL. This profile attributes that extra time to specific functions.
 
-This script wraps py-spy with the right flags for that profile so the
-user doesn't have to remember them between debug sessions.
+This script wraps py-spy with the right flags for that profile.
 
 Usage:
 

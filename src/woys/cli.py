@@ -1,4 +1,4 @@
-"""Entry point. Subcommands are wired in Phase 1+ as each module lands."""
+"""Command line entry point."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ if _SRC_ROOT.is_dir() and str(_SRC_ROOT) not in sys.path:
 
 
 def _int_in(lo: int, hi: int) -> Callable[[str], int]:
-    """argparse `type=` for an int in [lo, hi], so a nonsense value is a
+    """Argparse `type=` for an int in [lo, hi], so a nonsense value is a
     usage error here instead of a confusing pactl failure later."""
 
     def parse(text: str) -> int:
@@ -62,9 +62,9 @@ def build_parser() -> argparse.ArgumentParser:
             "       not installed, an RNNoise chain step failed\n"
             "  130  interrupted (Ctrl-C)\n"
             "\n"
-            "Note: socket-routed commands (toggle, status, pitch, slow) used to "
-            "exit 0 even on ERR; this changed in v0.14.4 -- WM-shortcut scripts "
-            "that relied on the old behavior should now check the exit code."
+            "Note: socket-routed commands (toggle, status, pitch, slow) "
+            "exit 1 on an ERR reply, so WM-shortcut scripts can check the "
+            "exit code."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -120,7 +120,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("status", help="ask a running TUI for its status")
     sub.add_parser(
         "slow",
-        help="dump per-stage timing for chunks that ran over budget (v0.6.9)",
+        help="dump per-stage timing for chunks that ran over budget",
     )
     pitch_p = sub.add_parser(
         "pitch",
@@ -233,7 +233,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="run only the health assertions (woys-mic present, system default "
         "sink is not a woys null-sink, no ALSA leak links) and exit non-zero on "
-        "failure; wired as ExecStartPost by the systemd units (F-08-06)",
+        "failure; wired as ExecStartPost by the systemd units",
     )
     chain_sub.add_parser(
         "enable",
@@ -261,13 +261,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="skip the engine run; only report static info (CUDA, PipeWire, sink state)",
     )
 
-    # v0.8.0-rc2 - engine without the TUI. Same RealtimeEngine + same
-    # InferenceClient subprocess spawn, but no Textual hijacking
-    # stderr - useful for headless smoke testing the production path
-    # (CI, quick iteration, debugging the multiprocessing
-    # layer). Behaves like `woys run --autostart` minus the
-    # interactive UI: starts engine, prints status every second,
-    # runs until SIGINT or --seconds elapses.
+    # Engine without the TUI: same RealtimeEngine and same InferenceClient subprocess spawn,
+    # but no Textual hijacking stderr. Useful for headless smoke testing (CI, quick
+    # iteration, debugging the multiprocessing layer). Behaves like `woys run --autostart`
+    # minus the interactive UI: starts engine, prints status every second, runs until SIGINT
+    # or --seconds elapses.
     eng_p = sub.add_parser(
         "engine",
         help="run the engine without the TUI (headless smoke / CI / debug)",
@@ -294,12 +292,8 @@ def cmd_info() -> int:
     print(f"woys {__version__}")
     print(f"  python: {sys.version.split()[0]}")
 
-    # ONNX Runtime + CUDA EP. cmd_info used to
-    # print Python/PipeWire/GPU but never import onnxruntime, so a user
-    # whose CUDA EP silently fell back to CPU (the F-merged-001 P0) had no
-    # command that revealed it. `_make_session` now hard-fails that case;
-    # this is where you confirm the GPU inference path is healthy *before*
-    # a run.
+    # ONNX Runtime + CUDA EP. `_make_session` refuses to run on the CPU; this is where you
+    # confirm the GPU inference path is healthy *before* a run.
     #
     # get_available_providers() lists the providers compiled into the wheel,
     # not ones that can run on this machine, so word it that way; the
@@ -309,7 +303,7 @@ def cmd_info() -> int:
         import onnxruntime as ort
 
         try:
-            ort.preload_dlls()  # required for the CUDA EP -- see old notes
+            ort.preload_dlls()  # required for the CUDA EP
         except Exception as e:
             # Report any preload failure, never hide it.
             print(f"  ort.preload_dlls() FAILED: {type(e).__name__}: {e}")
@@ -438,13 +432,12 @@ def _print_recent_errors(errors: list[tuple[float, str, str]]) -> None:
 
 
 def cmd_diag(seconds: float, no_engine: bool) -> int:
-    """v0.5.2 - engine + audio-pipeline self-test.
+    """Engine + audio-pipeline self-test.
 
-    Runs the realtime engine against the configured mic for `seconds` and
-    prints the v0.5.2 audio-health counters at the end. Useful for the
-    user to confirm a clean session before declaring "no underruns" - and
-    for diagnosing third-party audio issues (Discord noise suppression,
-    aggressive PipeWire suspend, etc.) without launching the TUI.
+    Runs the realtime engine against the configured mic for `seconds` and prints the
+    audio-health counters at the end. Useful to confirm a clean session, and for diagnosing
+    third-party audio issues (Discord noise suppression, aggressive PipeWire suspend, etc.)
+    without launching the TUI.
     """
     import time
 
@@ -476,10 +469,8 @@ def cmd_diag(seconds: float, no_engine: bool) -> int:
     print(f"---- engine self-test ({seconds:.1f} s) ----")
     cfg = load_config()
     rvc_path = _configured_rvc_model(cfg)
-    # one forwarding helper, not a
-    # hand-written EngineConfig(...) block. The pre-fix block here silently
-    # omitted mic_rate / sink_rate, so `woys diag` ran 48 kHz defaults on
-    # non-48k hardware.
+    # One forwarding helper, not a second EngineConfig(...) block that could omit
+    # fields such as mic_rate / sink_rate.
     engine_cfg = app_config_to_engine_config(cfg, rvc_model=rvc_path)
     engine = RealtimeEngine(engine_cfg)
     # Hold the single-instance lock for the self-test: a diag run that overlaps
@@ -515,8 +506,7 @@ def cmd_diag(seconds: float, no_engine: bool) -> int:
 
     s = engine.stats
     print("---- results ----")
-    # v0.8.0-rc4 - surface the inference path explicitly so silent
-    # fallbacks (rc2 corruption bug) can never hide again.
+    # Show the inference path explicitly so a silent fallback can't hide.
     if engine.cfg.inference_subprocess:
         if child_pid is not None:
             print(f"  inference path   : SUBPROCESS (child pid={child_pid})")
@@ -524,7 +514,7 @@ def cmd_diag(seconds: float, no_engine: bool) -> int:
             print("  inference path   : IN-PROCESS (subprocess requested but NOT running!)")
     else:
         print("  inference path   : IN-PROCESS (legacy, by config)")
-    # v0.8.1 - per-session TRT status. Show which sessions actually
+    # Per-session TRT status. Show which sessions actually
     # use TRT EP and which fell back to CUDA EP because TRT init
     # failed (e.g. RMVPE FP16 STFT, RVC Int64 binding edge cases).
     if engine.cfg.use_tensorrt:
@@ -554,25 +544,18 @@ def cmd_diag(seconds: float, no_engine: bool) -> int:
     print(f"  native-pw under. : {s.player_underruns}  (native-pw helper only)")
     print(f"  queue-full events: {s.queue_full_events}")
     print(f"  player restarts  : {s.player_restarts}")
-    # v0.7.0-rc4/rc5 - silent-drop counters previously invisible to
-    # woys-diag. rc5 dropped `sola_drain_ms` (zero-pad bookkeeping) -
-    # SOLA emits constant-size chunks now and never pads silence; see
-    # internal notes. `sola_fallback_count` is
-    # now a pure "alignment search gave up" diagnostic and does NOT
-    # imply audio cuts under rc5.
+    # Silent-drop counters. `sola_fallback_count` is an "alignment search gave up"
+    # diagnostic and does NOT imply audio cuts.
     print(f"  input overflows  : {s.input_overflows}")
     print(f"  gated chunks     : {s.gated_chunks}  (input gate fired)")
     print(f"  nan chunks       : {s.nan_chunks}  (RVC vocoder NaN sanitize)")
     print(
         f"  sola fallbacks   : {s.sola_fallback_count}  "
-        f"(alignment search peak corr below threshold; emit length unaffected in rc5+)"
+        f"(alignment search peak corr below threshold; emit length unaffected)"
     )
     print(f"  dropped chunks   : {s.dropped_chunks}  (inference exceptions)")
-    # v0.7.0-rc5 - inference budget overrun rate. `late_chunks` is
-    # already stored; the ratio is the threading-tax visibility surface
-    # the rc4 postmortem flagged as missing. > ~0.05 means the engine
-    # routinely runs past its chunk budget - that's the v0.8.x
-    # threading-tax track, not something rc5 attempts to fix.
+    # Inference budget overrun rate. > ~0.05 means the engine routinely runs past its chunk
+    # budget.
     if s.chunks_processed > 0:
         overrun = s.late_chunks / s.chunks_processed
         print(
@@ -580,12 +563,9 @@ def cmd_diag(seconds: float, no_engine: bool) -> int:
             f"({s.late_chunks}/{s.chunks_processed} chunks past budget)"
         )
 
-    # v0.7.0-rc6 - per-stage producer-side timing percentiles. The rc5
-    # writer-jitter probe
-    # ruled out the writer side. Producer-side cadence variance is
-    # what writer_jitter_ms reflects; this breakdown attributes it to
-    # mic_read vs inference vs enqueue_lag. Pure instrumentation -
-    # no behavior change, no fix proposed.
+    # Per-stage producer-side timing percentiles. writer_jitter_ms reflects producer-side
+    # cadence variance; this breakdown attributes it to mic_read vs inference vs
+    # enqueue_lag.
     import numpy as _np
 
     def _pct(samples: list[float] | None, p: float) -> float:
@@ -607,7 +587,7 @@ def cmd_diag(seconds: float, no_engine: bool) -> int:
         f"p99={_pct(inf_samples, 99):6.2f}  "
         f"max={s.max_inference_ms:6.2f}  (n={len(inf_samples)})"
     )
-    # v0.10.0 - per-stage breakdown for tail-attribution. Whichever
+    # Per-stage breakdown for tail-attribution. Whichever
     # stage has the largest p99 - p50 spread owns the tail.
     print(
         f"  inference.cv     p50={_pct(cv_samples, 50):6.2f}  "
@@ -624,11 +604,9 @@ def cmd_diag(seconds: float, no_engine: bool) -> int:
         f"p95={_pct(rvc_samples, 95):6.2f}  "
         f"p99={_pct(rvc_samples, 99):6.2f}  (n={len(rvc_samples)})"
     )
-    # v0.10.0-rc2 - rvc broken into pre/run/post. If post-rc2 reads
-    # show rvc_run owns most of the tail, the bottleneck is GPU
-    # work (ORT kernel selection variance / cuDNN); if rvc_pre or
-    # rvc_post owns it, the bottleneck is Python (numpy alloc churn,
-    # GIL contention with writer thread).
+    # rvc broken into pre/run/post. If rvc_run owns most of the tail, the bottleneck is GPU
+    # work (ORT kernel selection variance / cuDNN); if rvc_pre or rvc_post owns it, the
+    # bottleneck is Python (numpy alloc churn, GIL contention with writer thread).
     rvc_pre_samples = s.rvc_pre_samples_ms()
     rvc_run_samples = s.rvc_run_samples_ms()
     rvc_post_samples = s.rvc_post_samples_ms()
@@ -660,10 +638,8 @@ def cmd_diag(seconds: float, no_engine: bool) -> int:
         f"p99={_pct(enq_samples, 99):6.2f}  "
         f"(n={len(enq_samples)}; should be sub-ms in steady state)"
     )
-    # v0.10.0 - writer-interval percentiles + jitter delta. The plan's
-    # acceptance gate is `writer_jitter p99 ≤ 30 ms`, computed as the
-    # p99 of inter-write intervals minus the chunk cadence; drives the
-    # "is the producer keeping cadence" question.
+    # Writer-interval percentiles + jitter delta: the p99 of inter-write intervals minus the
+    # chunk cadence. Shows whether the producer keeps cadence (target: p99 ≤ 30 ms).
     chunk_ms_target = engine.cfg.chunk_seconds * 1000.0
     if writer_samples:
         wp50 = _pct(writer_samples, 50)
@@ -678,13 +654,10 @@ def cmd_diag(seconds: float, no_engine: bool) -> int:
     else:
         print("  writer_interval  (no samples - engine ran <16 chunks?)")
 
-    # v0.10.0 - runtime input-shape coverage vs the warmup pre-warm set.
-    # The rc9 broader pre-warm targets soxr's polyphase alternation
-    # pattern (4 shapes typical). If runtime introduces shapes outside
-    # the pre-warm set, cuDNN re-tunes on the cold shape (~80 ms one-
-    # off cost vs ~25 ms cached). Empty `warmup_audio16_lens` means
-    # pre-warm was skipped (cv/rmvpe/rvc not loaded yet); in that case
-    # `unique_audio16_lens` alone shows the runtime distribution.
+    # Runtime input-shape coverage vs the warmup pre-warm set. If runtime introduces shapes
+    # outside the pre-warm set, cuDNN re-tunes on the cold shape (~80 ms one-off cost vs ~25
+    # ms cached). Empty `warmup_audio16_lens` means pre-warm was skipped (cv/rmvpe/rvc not
+    # loaded yet); in that case `unique_audio16_lens` alone shows the runtime distribution.
     runtime_shapes = sorted(s.unique_audio16_lens)
     warmup_shapes = sorted(s.warmup_audio16_lens)
     if warmup_shapes:
@@ -700,7 +673,7 @@ def cmd_diag(seconds: float, no_engine: bool) -> int:
     elif runtime_shapes:
         print(f"  audio16_len      runtime={runtime_shapes} (no warmup snapshot)")
 
-    # v0.10.0-rc3 - GPU keep-alive thread observability.
+    # GPU keep-alive thread observability.
     if engine.cfg.gpu_keepalive_enabled:
         ka_recent = list(s._recent_keepalive_ms)
         if ka_recent:
@@ -718,11 +691,9 @@ def cmd_diag(seconds: float, no_engine: bool) -> int:
     else:
         print("  gpu_keepalive    off (set gpu_keepalive_enabled=true to A/B test)")
 
-    # v0.7.0-rc8 - inference tail samples. Captures chunks where
-    # inf_ms > 2x running p50, with the input shape + per-session-
-    # stage breakdown so we can read what slow chunks have in common.
-    # Empty list means no chunks crossed the 2x threshold during this
-    # session (rare; usually means inference was very stable).
+    # Inference tail samples. Captures chunks where inf_ms > 2x running p50, with the input
+    # shape + per-session-stage breakdown so we can read what slow chunks have in common.
+    # Empty list means no chunks crossed the 2x threshold during this session.
     if s.tail_chunk_log:
         print(f"  ---- inference tail samples ({len(s.tail_chunk_log)} entries) ----")
         print("  cols: chunk_idx  inf_ms (vs p50_ref)  cv  rmvpe  rvc  audio16_len  mic_read  rms")
@@ -742,7 +713,7 @@ def cmd_diag(seconds: float, no_engine: bool) -> int:
         print(f"  last_error       : {s.last_error}")
     _print_recent_errors(engine.recent_errors(20))
 
-    # v0.11.0 - helper death causes (preserved across watchdog respawns).
+    # Helper death causes (preserved across watchdog respawns).
     # Empty list = no helper exits. Capped at 10; shows the most recent.
     if s.helper_exit_reasons:
         print(f"  helper exits ({len(s.helper_exit_reasons)}):")
@@ -771,22 +742,18 @@ def cmd_diag(seconds: float, no_engine: bool) -> int:
 
 
 def cmd_engine(seconds: float, quiet: bool) -> int:
-    """v0.8.0-rc2 - headless engine entry. Same engine + InferenceClient
-    spawn path the TUI uses, minus Textual's terminal hijacking. SIGINT
-    triggers a clean stop+teardown.
+    """Headless engine entry. Same engine + InferenceClient spawn path the TUI uses, minus
+    Textual's terminal hijacking. SIGINT triggers a clean stop+teardown.
 
-    v0.14.0 (area 17 / C009): wrapped in an instance lock. Two concurrent
-    `woys engine` invocations used to unlink each other's control socket
-    and write into WoysSink simultaneously, producing out-of-phase
+    Wrapped in an instance lock. Two concurrent `woys engine` invocations would unlink each
+    other's control socket and write into WoysSink simultaneously, producing out-of-phase
     double-converted audio.
     """
     from woys.instance_lock import InstanceLockBusy, acquire_instance_lock
 
     print(f"woys engine - {__version__}")
-    # v0.14.0 (C009) used manual __enter__/__exit__ scattered across three
-    # error-path exit sites. a real
-    # `with` block, so no future early return can leak the lock. The body
-    # is in _cmd_engine_locked so the lock spans the whole run.
+    # A `with` block, so no early return can leak the lock. The body is in
+    # _cmd_engine_locked so the lock spans the whole run.
     try:
         with acquire_instance_lock():
             return _cmd_engine_locked(seconds, quiet)
@@ -798,9 +765,7 @@ def cmd_engine(seconds: float, quiet: bool) -> int:
 def _cmd_engine_locked(seconds: float, quiet: bool) -> int:
     """Engine-run body; executes while the single-instance lock is held.
 
-    Split out of cmd_engine in the Phase 6 (F-merged-002 /
-    F-cx1-new-B) so the instance lock is a single `with` block rather
-    than manual __enter__/__exit__ at every exit site.
+    Split out of cmd_engine so the instance lock is a single `with` block.
     """
     import signal as _signal
     import time as _time
@@ -824,27 +789,22 @@ def _cmd_engine_locked(seconds: float, quiet: bool) -> int:
 
     cfg = load_config()
     rvc_path = _configured_rvc_model(cfg)
-    # one forwarding helper, not a
-    # hand-written EngineConfig(...) block. The pre-fix block here silently
-    # omitted mic_rate / sink_rate, so `woys engine` ran 48 kHz defaults on
-    # non-48k hardware.
+    # One forwarding helper, not a second EngineConfig(...) block that could omit
+    # fields such as mic_rate / sink_rate.
     engine_cfg = app_config_to_engine_config(cfg, rvc_model=rvc_path)
 
-    # log the effective config at startup so a
+    # Log the effective config at startup so a
     # post-mortem can see exactly what the engine ran with.
     logging.getLogger("woys.engine-cli").info("effective engine config: %r", engine_cfg)
 
     eng = RealtimeEngine(engine_cfg)
 
-    # v0.14.0 (area 12 / area 17 / C217): install SIGINT/SIGTERM handler
-    # BEFORE eng.start(). Pre-v0.14.0 the handler was installed AFTER
-    # start() returned, so a Ctrl-C during the multi-second warmup
-    # (cuDNN tune + clock-lock + subprocess spawn) hit Python's default
-    # handler and killed the process without engine.stop() -- leaking
-    # GPU clock lock + orphaning inference subprocess. Engine itself
-    # also installs its own clock-lock-revert handler in start(); the
-    # engine handler chains to this one via the prior-handler
-    # mechanism (see RealtimeEngine._signal_handler_revert_lock).
+    # Install SIGINT/SIGTERM handler BEFORE eng.start(). A Ctrl-C during the multi-second
+    # warmup (cuDNN tune + clock-lock + subprocess spawn) would otherwise hit Python's
+    # default handler and kill the process without engine.stop(), leaking the GPU clock lock
+    # and orphaning the inference subprocess. Engine itself also installs its own
+    # clock-lock-revert handler in start(); the engine handler chains to this one via the
+    # prior-handler mechanism (see RealtimeEngine._signal_handler_revert_lock).
     stop = {"now": False}
 
     def _on_sigint(signum: int, _frame: object) -> None:
@@ -856,7 +816,7 @@ def _cmd_engine_locked(seconds: float, quiet: bool) -> int:
 
     print("starting engine...")
     eng.start()
-    # v0.11.0 - surface anti-jitter mode + clock lock state so the
+    # Surface anti-jitter mode + clock lock state so the
     # user sees that the policy actually took effect.
     mode = (eng.cfg.gpu_anti_jitter_mode or "off").strip().lower()
     if mode != "off":
@@ -885,19 +845,16 @@ def _cmd_engine_locked(seconds: float, quiet: bool) -> int:
         f"rvc_output_sr={eng._rvc_output_sr} active_embedder={eng.active_embedder}"
     )
 
-    # v0.8.0-rc4 - capture child_pid + last_error BEFORE eng.stop()
-    # since stop() clears them as part of subprocess teardown. We
-    # want to know what the engine actually ran with, not its
+    # Capture child_pid + last_error BEFORE eng.stop() since stop() clears them as part of
+    # subprocess teardown. We want to know what the engine actually ran with, not its
     # post-shutdown state.
     started_child_pid = eng.stats.child_pid
     started_with_subprocess = eng.cfg.inference_subprocess
 
     deadline = _time.perf_counter() + seconds if seconds > 0 else float("inf")
-    # the loop must also break when `_run_loop`
-    # exits via an unhandled exception. Pre-fix it checked only
-    # `stop["now"]` / `deadline`, so a crashed worker left this loop
-    # printing frozen `chunks=0` stats for the full --seconds (and, for
-    # --seconds 0, forever).
+    # The loop must also break when `_run_loop` exits via an unhandled exception. Otherwise
+    # a crashed worker leaves this loop printing frozen `chunks=0` stats for the full
+    # --seconds (and, for --seconds 0, forever).
     crashed_during_run = False
     try:
         while not stop["now"] and not eng.stats.crashed and _time.perf_counter() < deadline:
@@ -948,29 +905,27 @@ def _cmd_engine_locked(seconds: float, quiet: bool) -> int:
             f"player_restarts={s.player_restarts} "
             f"backend={eng.player_backend or 'unknown'}"
         )
-        # v0.9.0-rc5: surfacing player_underruns + player_restarts in
-        # final output. Pre-rc5 these counters were tracked in EngineStats
-        # but only displayed by `woys diag` - `woys engine` users were
-        # blind to per-quantum underruns and watchdog respawns.
+        # Show per-quantum underruns and watchdog respawns in the final output too, not only
+        # in `woys diag`.
         if s.player_restarts > 0:
             print(
                 f"  ⚠ playback backend respawned {s.player_restarts}x during "
                 f"the session (helper exited mid-run; check stderr capture "
                 f"with WOYS_HELPER_STDERR_LOG=$XDG_RUNTIME_DIR/woys/helper.log "
-                f"to find why -- F-05-11: the path must live "
+                f"to find why; the path must live "
                 f"under $XDG_RUNTIME_DIR/woys/)"
             )
         if s.player_underruns > 0 and s.chunks_processed > 0:
             # Approximate per-second underrun rate. Rough; assumes the
             # session ran the full --seconds duration.
-            # v0.14.0 (C092): use cfg.chunk_seconds, not hardcoded 0.15.
+            # Use cfg.chunk_seconds, not hardcoded 0.15.
             session_secs = max(1.0, s.chunks_processed * eng.cfg.chunk_seconds)
             rate = s.player_underruns / session_secs
             print(
                 f"  player_underruns rate: ~{rate:.1f}/sec "
                 f"({'engine writer jitter likely cause' if rate > 1.0 else 'within normal slack'})"
             )
-    # exit non-zero on a mid-run crash so the headless
+    # Exit non-zero on a mid-run crash so the headless
     # / WM-scripting layer can tell "crashed" from "ran cleanly". `crashed`
     # (not just `running == False`) is the discriminator -- a clean stop()
     # also leaves running False.
@@ -1005,19 +960,15 @@ def cmd_pw_status() -> int:
 
 
 def _prewarm_mp_resource_tracker() -> None:
-    """v0.8.0-rc2 - force `multiprocessing.resource_tracker` to spawn its
-    daemon NOW, while `sys.stderr.fileno()` is still a real fd.
+    """Force `multiprocessing.resource_tracker` to spawn its daemon NOW, while
+    `sys.stderr.fileno()` is still a real fd.
 
-    Why this exists: the resource_tracker daemon is lazily started on the
-    first `SharedMemory(create=True)` call. Its spawn passes
-    `sys.stderr.fileno()` as a `fds_to_keep` entry. Inside Textual's
-    `on_mount`, `sys.stderr` has been replaced with a wrapper whose
-    `fileno()` returns -1, causing
-    `_posixsubprocess.fork_exec` to raise
-    `ValueError: bad value(s) in fds_to_keep`. v0.8.0-rc1 hit this
-    immediately on `woys run --autostart` because `engine.start()` (and
-    its `InferenceClient.start()` → `SharedMemory(create=True)`) fires
-    inside `WoysApp.on_mount`, after stderr is hijacked.
+    Why this exists: the resource_tracker daemon is lazily started on the first
+    `SharedMemory(create=True)` call. Its spawn passes `sys.stderr.fileno()` as a
+    `fds_to_keep` entry. Inside Textual's `on_mount`, `sys.stderr` has been replaced with a
+    wrapper whose `fileno()` returns -1, causing `_posixsubprocess.fork_exec` to raise
+    `ValueError: bad value(s) in fds_to_keep`. `woys run --autostart` starts the engine
+    inside `WoysApp.on_mount`, so it would hit this every time.
 
     The fix: create + immediately destroy a tiny SharedMemory here, at
     the entry of `cli.main()`, BEFORE any TUI import. The first call
@@ -1047,7 +998,7 @@ def _prewarm_mp_resource_tracker() -> None:
 def main(argv: list[str] | None = None) -> int:
     # MUST run before any Textual import. See `_prewarm_mp_resource_tracker`.
     _prewarm_mp_resource_tracker()
-    # configure the rotating file log before
+    # Configure the rotating file log before
     # anything else, so every `getLogger("woys.*")` call (control,
     # the guard below, ...) lands in $XDG_STATE_HOME/woys/woys.log instead
     # of Python's lastResort stderr, which Textual hijacks.
@@ -1066,12 +1017,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)  # argparse SystemExit on bad args is intentional
     logger.info("woys %s starting -- argv=%s -- log=%s", __version__, sys.argv[1:], log_file)
-    # top-level guard so the most common
-    # first-run failures (missing model, PipeWire not set up, broken CUDA
-    # EP) reach a non-developer as one actionable stderr line + exit 1, not
-    # a raw Python traceback. WOYS_DEBUG=1 preserves the traceback for devs.
-    # Bug-class exceptions (KeyError/TypeError/...) are NOT in the caught
-    # tuple, so they still surface as tracebacks and get reported.
+    # Top-level guard so the most common first-run failures (missing model, PipeWire not set
+    # up, broken CUDA EP) reach a non-developer as one actionable stderr line + exit 1, not
+    # a raw Python traceback. WOYS_DEBUG=1 preserves the traceback for devs. Bug-class
+    # exceptions (KeyError/TypeError/...) are NOT in the caught tuple, so they still surface
+    # as tracebacks and get reported.
     import os
     import subprocess as _sp
 
@@ -1118,13 +1068,8 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     # ergonomics. `woys --help` and `woys --version` still work because
     # argparse intercepts those before reaching this dispatch.
     if args.cmd is None:
-        # bare `woys` used to
-        # silently autostart the engine (= `woys run --autostart`);
-        # `woys run` without `--autostart` did NOT. Undocumented
-        # least-surprise wart -- a non-developer typing the program
-        # name should not have their mic seized. Fix: bare `woys`
-        # == `woys run` (no autostart). The user can still opt in
-        # via `woys run --autostart`.
+        # Bare `woys` == `woys run` (no autostart): typing the program name should not seize
+        # the mic. Opt in via `woys run --autostart`.
         from tui.app import run_tui
 
         return run_tui(no_pw_setup=False, autostart=False, monitor=None)
@@ -1226,15 +1171,9 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     if args.cmd in ("toggle", "status", "pitch", "slow"):
         from tui.control import send_command
 
-        # route `ERR ...` replies to stderr and
-        # return 1. Pre-v0.14.4 these commands printed the reply verbatim
-        # and `return 0` regardless, so `woys toggle && notify-send "on"`
-        # would report success even when the TUI wasn't running (the reply
-        # was `ERR control socket not found ...`). The exit convention is
-        # documented in the parser epilog; the convention used here is the
-        # standard "server reply starts with ERR" check that the TUI emits
-        # on every documented failure path (control.py:264,287,288;
-        # app.py:236,305,365; etc.).
+        # Route `ERR ...` replies to stderr and return 1, so `woys toggle && notify-send
+        # "on"` doesn't report success when the TUI isn't running. The exit convention is
+        # documented in the parser epilog.
         def _emit(reply: str) -> int:
             if reply.startswith("ERR"):
                 print(reply, file=sys.stderr)
@@ -1251,7 +1190,7 @@ def _dispatch(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             rc = _emit(reply)
             if rc != 0:
                 return rc
-            # B13: read from the same XDG_RUNTIME_DIR location the TUI writes.
+            # Read from the same XDG_RUNTIME_DIR location the TUI writes.
             from tui.control import runtime_path
 
             slow_path = runtime_path("slow-chunks.txt")

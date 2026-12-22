@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from tui.app import WoysApp, run_tui
     from tui.config import AppConfig, load_config, save_config
 
-    # v0.13.1 - back-compat alias for any external scripts that imported
+    # Back-compat alias for any external scripts that imported
     # the pre-rename class name. Safe to remove in a future major when
     # no in-the-wild script can still reference VCClientApp.
     VCClientApp = WoysApp
