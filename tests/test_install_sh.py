@@ -231,22 +231,22 @@ def test_install_sh_hard_fails_on_missing_nvidia_smi() -> None:
     assert "ALLOW_CPU" not in INSTALL_SH, "the ALLOW_CPU variable must be removed"
 
 
-_WEIGHTS = ("rmvpe_wrapped.onnx", "contentvec-f.onnx", "amitaro_v2_16k.onnx")
+_WEIGHTS = ("rmvpe_wrapped.onnx", "contentvec-f.onnx", "vctk_p226_v2_40k.onnx")
 
 
-def test_install_sh_verifies_all_three_foundation_weights(tmp_path: Path) -> None:
-    """the install must verify ALL three foundation
-    weights, not just amitaro_v2_16k.onnx. Run it rather than grep for the
+def test_install_sh_verifies_the_weights_and_the_sample_voice(tmp_path: Path) -> None:
+    """the install must verify both foundation
+    weights and the sample voice. Run it rather than grep for the
     names, which would also pass if they only appeared in a comment."""
     run = _run_install(tmp_path, "--no-systemd")
     assert "download_weights.py" in run.calls
     assert run.rc == 1, run.out
-    assert "missing foundation weights" in run.out
+    assert "missing model files" in run.out
     for weight in _WEIGHTS:
-        assert weight in run.out, f"install.sh must verify the {weight} foundation weight"
+        assert weight in run.out, f"install.sh must verify {weight}"
 
 
-def test_install_passes_when_all_foundation_weights_are_present(tmp_path: Path) -> None:
+def test_install_passes_when_all_model_files_are_present(tmp_path: Path) -> None:
     def weights(home: Path) -> None:
         models = home / ".local" / "share" / "woys" / "models"
         models.mkdir(parents=True)
@@ -255,7 +255,7 @@ def test_install_passes_when_all_foundation_weights_are_present(tmp_path: Path) 
 
     run = _run_install(tmp_path, "--no-systemd", setup_home=weights)
     assert run.rc == 0, run.out
-    assert "all 3 foundation weights present" in run.out
+    assert "foundation weights and sample voice present" in run.out
 
 
 def _run_install_until_uv(tmp_path: Path, uv_dir: Path | None, env_uv_bin: str | None) -> str:

@@ -200,8 +200,8 @@ class _ModelSwapMixin:
         native output sample rate.
 
         The output of an RVC v2 ONNX is `(N_out,)` audio at the model's
-        training rate (16 kHz for amitaro v2_16k, 40 kHz for most v2 voices,
-        32 kHz / 48 kHz for some). The convert.py exporter stamps the rate
+        training rate (40 kHz for the sample voice and most v2 voices,
+        16 kHz / 32 kHz / 48 kHz for some). The convert.py exporter stamps the rate
         into ONNX `custom_metadata_map["metadata"]` as JSON, but reading
         that is brittle - different exporters use different keys. Probing
         is bulletproof: feed a known-length input, count output samples.

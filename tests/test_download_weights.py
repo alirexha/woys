@@ -42,20 +42,20 @@ def engine_defaults():
         sys.path.insert(0, str(REPO / "src"))
     if str(REPO / "src" / "server") not in sys.path:
         sys.path.insert(0, str(REPO / "src" / "server"))
-    from audio import engine  # type: ignore[import-untyped]
+    from audio import engine, engine_config  # type: ignore[import-untyped]
 
     return {
         "rmvpe": engine.DEFAULT_RMVPE.name,
         "contentvec": engine.DEFAULT_CONTENTVEC.name,
-        "rvc": engine.DEFAULT_RVC_MODEL.name,
+        "rvc": engine_config.SAMPLE_VOICE,
     }
 
 
 def test_weights_dict_covers_engine_defaults(download_weights, engine_defaults) -> None:
-    """The corr-001 contract: download_weights.WEIGHTS must include every
+    """The corr-001 contract: download_weights.WEIGHTS and VOICE_NAME must cover every
     file that EngineConfig defaults reach for at startup. If you add a new
     foundation model to the engine, you MUST add it here."""
-    weights_names = set(download_weights.WEIGHTS.keys())
+    weights_names = {*download_weights.WEIGHTS, download_weights.VOICE_NAME}
     missing = []
     for label, name in engine_defaults.items():
         if name not in weights_names:
@@ -248,3 +248,98 @@ def test_fetch_removes_the_partial_file_when_the_download_fails(
         download_weights.fetch("http://example/x", dest, force=True)
 
     assert list(dest.parent.iterdir()) == []
+
+
+# ---- the sample voice ----
+
+
+@pytest.fixture
+def voice_env(download_weights, tmp_path, monkeypatch):
+    """install_voice() with a fake download and a fake converter.
+
+    Yields the cache directory and a dict that counts the converter calls."""
+    data = b"the real checkpoint"
+    seen = {"converted": 0}
+
+    def fake_convert(pth: Path, out: Path) -> Path:
+        assert pth.read_bytes() == data, "only a verified download may be converted"
+        seen["converted"] += 1
+        out.write_bytes(b"onnx")
+        return out
+
+    def fake_validate(path: Path) -> None:
+        if path.read_bytes() != b"onnx":
+            raise RuntimeError("not a model")
+
+    from woys import convert
+
+    monkeypatch.setattr(convert, "convert_pth_to_onnx", fake_convert)
+    monkeypatch.setattr(convert, "_validate_onnx_loads", fake_validate)
+    monkeypatch.setattr(download_weights, "CACHE", tmp_path / "models")
+    monkeypatch.setattr(download_weights, "VOICE_SHA256", hashlib.sha256(data).hexdigest())
+    monkeypatch.setattr(
+        download_weights.urllib.request, "urlopen", lambda _url, timeout=0: _FakeResponse(data)
+    )
+    return tmp_path / "models", seen
+
+
+def test_voice_url_is_pinned_to_a_commit(download_weights) -> None:
+    rev = download_weights.VOICE_REVISION
+    assert len(rev) == 40 and all(c in "0123456789abcdef" for c in rev)
+    assert f"/resolve/{rev}/" in download_weights.VOICE_URL
+    assert len(download_weights.VOICE_SHA256) == 64
+
+
+def test_voice_is_downloaded_converted_and_leaves_no_scratch(download_weights, voice_env) -> None:
+    models, seen = voice_env
+    download_weights.install_voice(force=False)
+    assert [p.name for p in models.iterdir()] == [download_weights.VOICE_NAME]
+    assert seen["converted"] == 1
+
+
+def test_voice_with_a_wrong_hash_is_never_converted(
+    download_weights, voice_env, monkeypatch
+) -> None:
+    models, seen = voice_env
+    monkeypatch.setattr(download_weights, "VOICE_SHA256", "0" * 64)
+    with pytest.raises(RuntimeError, match="SHA256 mismatch"):
+        download_weights.install_voice(force=False)
+    assert seen["converted"] == 0
+    assert list(models.iterdir()) == []
+
+
+def test_cached_voice_is_kept_and_a_broken_one_is_made_again(download_weights, voice_env) -> None:
+    models, seen = voice_env
+    models.mkdir()
+    voice = models / download_weights.VOICE_NAME
+    voice.write_bytes(b"onnx")
+    download_weights.install_voice(force=False)
+    assert seen["converted"] == 0
+
+    voice.write_bytes(b"truncated")
+    download_weights.install_voice(force=False)
+    assert seen["converted"] == 1
+    assert voice.read_bytes() == b"onnx"
+
+
+def test_old_sample_voice_stays_and_the_user_is_told(download_weights, voice_env, capsys) -> None:
+    models, _ = voice_env
+    models.mkdir()
+    old = models / download_weights.OLD_VOICE_NAME
+    old.write_bytes(b"old voice")
+    download_weights.install_voice(force=False)
+    assert old.read_bytes() == b"old voice"
+    assert "woys models use amitaro_v2_16k" in capsys.readouterr().out
+
+
+def test_default_voice_falls_back_to_the_old_one_only_when_the_new_is_missing(
+    tmp_path: Path,
+) -> None:
+    from audio.engine_config import OLD_SAMPLE_VOICE, SAMPLE_VOICE, default_rvc_model
+
+    new, old = tmp_path / SAMPLE_VOICE, tmp_path / OLD_SAMPLE_VOICE
+    assert default_rvc_model(tmp_path) == new
+    old.write_bytes(b"x")
+    assert default_rvc_model(tmp_path) == old
+    new.write_bytes(b"x")
+    assert default_rvc_model(tmp_path) == new

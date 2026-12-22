@@ -11,26 +11,24 @@ from pathlib import Path
 
 import pytest
 
-PTH_FIXTURE = Path.home() / ".local" / "share" / "woys" / "models" / "amitaro_v2.pth"
+PTH_FIXTURE = Path.home() / ".local" / "share" / "woys" / "models" / "Mp226rmvpe.pth"
 
 
 @pytest.mark.gpu
 @pytest.mark.slow
-def test_convert_amitaro_pth_to_onnx(tmp_path: Path) -> None:
+def test_convert_real_pth_to_onnx(tmp_path: Path) -> None:
     """Convert a real .pth, then load the result through ORT and verify the
     I/O names match what the engine consumes."""
     if not PTH_FIXTURE.exists():
         pytest.skip(
             f"{PTH_FIXTURE} missing - fetch via "
-            "`curl -L -o $models/amitaro_v2.pth "
-            "https://huggingface.co/wok000/vcclient_model/resolve/main/"
-            "rvc_v2_alpha/amitaro/amitaro_v2_40k_e100.pth`"
+            "`curl -L -o $models/Mp226rmvpe.pth <VOICE_URL in scripts/download_weights.py>`"
         )
 
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
     from woys.convert import convert_pth_to_onnx
 
-    out = tmp_path / "amitaro_test.onnx"
+    out = tmp_path / "converted.onnx"
     result = convert_pth_to_onnx(PTH_FIXTURE, out)
     assert result == out
     assert out.exists()
@@ -59,7 +57,7 @@ def test_convert_metadata_probe_v2() -> None:
     from woys.convert import _probe_pth_metadata
 
     meta = _probe_pth_metadata(PTH_FIXTURE)
-    # The amitaro fixture is a v2 40 kHz f0 model.
+    # The fixture is a v2 40 kHz f0 model.
     assert meta.f0 is True
     assert meta.samplingRate in {40_000, 48_000, 32_000}
     assert meta.embChannels == 768

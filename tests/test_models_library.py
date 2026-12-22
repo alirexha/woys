@@ -19,10 +19,10 @@ def _write_dummy_onnx(path: Path) -> None:
 def test_discover_filters_out_foundation_files(tmp_path: Path) -> None:
     """rmvpe/contentvec/hubert files must not show up as voice models."""
     models = tmp_path
-    for fn in ("rmvpe_wrapped.onnx", "contentvec-f.onnx", "amitaro_v2_16k.onnx"):
+    for fn in ("rmvpe_wrapped.onnx", "contentvec-f.onnx", "vctk_p226_v2_40k.onnx"):
         _write_dummy_onnx(models / fn)
     discovered = {e.name for e in discover_models(models)}
-    assert "amitaro_v2_16k" in discovered
+    assert "vctk_p226_v2_40k" in discovered
     assert "rmvpe_wrapped" not in discovered
     assert "contentvec-f" not in discovered
 

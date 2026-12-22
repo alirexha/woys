@@ -2,7 +2,7 @@
 
 The probe is a CPU-only torch.load plus a decision tree over `config`,
 `version` and `f0`, so it runs on small synthetic checkpoints instead of the
-real amitaro .pth (which CI never has).
+real .pth (which CI never has).
 
 Copyright (c) 2026 alirexha. MIT License, see LICENSE.
 """

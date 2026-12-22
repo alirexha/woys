@@ -362,7 +362,7 @@ class WoysApp(App[int]):
             self._session_overrides["monitor"] = self.cfg.monitor
             self.cfg.monitor = monitor
         # v0.4.1: honor cfg.rvc_model on startup. Empty string ⇒ use the
-        # engine's hardcoded default (Amitaro). Any path that doesn't exist
+        # engine's default (the sample voice). Any path that doesn't exist
         # also falls back so a stale config.toml doesn't brick the engine;
         # on_mount reports that fallback, since a different voice going out
         # unannounced is worse than an error.

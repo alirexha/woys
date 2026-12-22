@@ -53,7 +53,7 @@ SPEECH_FIXTURE = REPO / "tests" / "fixtures" / "auto_sweep_input.wav"
 MODELS = Path(
     os.environ.get("WOYS_GOLDEN_MODELS", str(Path.home() / ".local" / "share" / "woys" / "models"))
 )
-MODEL_FILES = ("contentvec-f.onnx", "rmvpe_wrapped.onnx", "amitaro_v2_16k.onnx")
+MODEL_FILES = ("contentvec-f.onnx", "rmvpe_wrapped.onnx", "vctk_p226_v2_40k.onnx")
 ORT_SEED = 1234
 # Max abs difference allowed per 10 ms RMS frame in tolerant mode.
 GOLDEN_ENVELOPE_TOL = 1e-3
@@ -129,7 +129,7 @@ def _run_variant(overrides: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> 
     ort.set_seed(ORT_SEED)
 
     cfg = eng.EngineConfig(
-        rvc_model=MODELS / "amitaro_v2_16k.onnx",
+        rvc_model=MODELS / "vctk_p226_v2_40k.onnx",
         contentvec_model=MODELS / "contentvec-f.onnx",
         rmvpe_model=MODELS / "rmvpe_wrapped.onnx",
         use_tensorrt=False,

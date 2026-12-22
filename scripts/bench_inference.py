@@ -7,7 +7,7 @@ function of chunk_seconds + sola_context_ms.
 
 Run:
     .venv/bin/python scripts/bench_inference.py [--chunk 0.25] [--passes 60]
-        [--voice amitaro_v2_16k] [--warm 8]
+        [--voice vctk_p226_v2_40k] [--warm 8]
 
 Output: per-stage avg / p50 / p95 / p99 / max + total wall-clock.
 """
@@ -41,7 +41,7 @@ def main() -> None:
     ap.add_argument("--chunk", type=float, default=0.25, help="chunk_seconds")
     ap.add_argument("--passes", type=int, default=60, help="timed passes after warmup")
     ap.add_argument("--warm", type=int, default=8, help="warmup passes (discarded)")
-    ap.add_argument("--voice", type=str, default="amitaro_v2_16k", help="model slug (no .onnx)")
+    ap.add_argument("--voice", type=str, default="vctk_p226_v2_40k", help="model slug (no .onnx)")
     ap.add_argument("--ctx-ms", type=float, default=100.0, help="sola_context_ms")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
