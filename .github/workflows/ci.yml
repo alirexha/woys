@@ -15,12 +15,16 @@ on:
     branches: [main]
   pull_request:
 
+# Every job only reads the code, so the workflow token gets no write access.
+permissions:
+  contents: read
+
 jobs:
   lint-typecheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
       - run: uv python install 3.11
@@ -35,8 +39,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
       - run: uv python install 3.11
@@ -46,9 +50,10 @@ jobs:
       #     chain._pactl()'s `shutil.which("pactl")` pre-check passes
       #     and the test-level mocks of subprocess.run actually fire
       #     (the pre-check short-circuits before subprocess.run otherwise).
-      #   libportaudio2    -> provides libportaudio.so so `import
-      #     sounddevice` succeeds in tests that exercise code paths
-      #     containing the import statement without actually using audio.
+      #   libportaudio2    -> provides libportaudio.so for tests that reach
+      #     `import sounddevice`. From 19.7 on, the import also needs a
+      #     running sound server, so a test that must not depend on one
+      #     stubs the module (see tests/test_engine_crash.py).
       # Neither package starts a daemon, so PipeWire-marker tests still
       # auto-skip via conftest's _has_pipewire() / _has_gpu() checks.
       - name: install audio system libs for hermetic tests
@@ -59,7 +64,7 @@ jobs:
   shellcheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # shellcheck is preinstalled on ubuntu-latest runners. `-S error` keeps
       # this gate minimal — error-level only; the warning-level installer
       # hardening sweep is a separate workstream (F-19-07/10/12-17).
@@ -69,8 +74,8 @@ jobs:
   deps-sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - run: uv python install 3.11
       # requirements.txt must be the exact `uv pip compile` output of
       # pyproject.toml. F-merged-004 regenerated the file
@@ -88,7 +93,7 @@ jobs:
   version-drift:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # F-merged-029: keep src/woys/__init__.py::__version__ in sync with
       # the documentation surfaces that historically drifted (README.md
       # "## Status (vX.Y.Z)" header). Run
