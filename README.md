@@ -4,6 +4,12 @@ woys changes your voice in real time on Linux: it converts your microphone
 with an RVC voice model on your NVIDIA GPU, and apps like Discord see the
 result as a normal microphone.
 
+https://github.com/user-attachments/assets/67d0174b-5ea0-4546-91ae-dd36ab0d3a7f
+
+*Turn the sound on. First a woman reads, then the same clip runs through woys
+with the sample voice, pitch -12. The clip is LJ Speech (public domain), and
+woys processed it on a CPU for this demo.*
+
 ![The woys terminal interface while the engine runs: status, model, pitch, latency, audio health and input level](docs/images/tui.png)
 
 *The terminal interface. The numbers in this picture are sample data, not a
