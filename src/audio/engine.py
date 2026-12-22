@@ -635,7 +635,7 @@ class RealtimeEngine(_ModelSwapMixin, _InferenceMixin, _PlaybackMixin, _GpuTunin
         `AttributeError: 'str' object has no attribute 'with_name'`
         in `_auto_pick_fp16`. The crash forced the parent's
         `start()` to fall back to in-process inference silently,
-        which is why the bash test passed but real Telegram audio
+        which is why the shell test passed but real Telegram audio
         sounded "broken" - production was running in-process all
         along, but stderr was hijacked by Textual so the fallback's
         `last_error` was never visible.
