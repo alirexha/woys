@@ -25,7 +25,6 @@ files come from it, unmodified:
 
   src/server/const.py
   src/server/data/ModelSlot.py
-  src/server/requirements.txt
   src/server/voice_changer/RVC/deviceManager/DeviceManager.py
   src/server/voice_changer/RVC/inferencer/models.py
   src/server/voice_changer/RVC/inferencer/rvc_models/infer_pack/attentions.py
