@@ -35,7 +35,7 @@ Support is best effort. Bug reports and pull requests are welcome; see
   if you bring your own RVC voices, typically 60-150 MB each), plus
   ~3.5 GB for the Python environment.
 - **Internet:** required on first install to download the foundation
-  weights (~700 MB total) and the sample voice (~64 MB).
+  weights (~700 MB total) and the sample voice (53 MB).
 
 ## Install
 
@@ -58,20 +58,26 @@ see `docs/DISCORD-SETUP.md`.
 
 The `./install.sh` step is the slow one: it downloads ~700 MB of
 foundation weights (`contentvec-f.onnx`, `rmvpe_wrapped.onnx`) and
-a 64 MB sample voice (`amitaro_v2_16k.onnx`) from HuggingFace, then
-creates a Python venv and installs the engine. Plan for 5-15
+a 53 MB sample voice from HuggingFace. It converts that voice to ONNX
+on your machine (`vctk_p226_v2_40k.onnx`). It also creates a Python venv
+and installs the engine. Plan for 5-15
 minutes depending on your internet connection.
 
 ### Tier 2: add more voices
 
-The default install gives you ONE sample voice. To add more,
-download an RVC ONNX repo from HuggingFace and switch to it:
+The default install gives you ONE sample voice, a man reading English.
+The same collection has more voices on the same open terms. This adds
+speaker p311:
 
 ```bash
-woys models download wok000/vcclient_model   # the sample repo install.sh already uses
-woys models list                              # see what's now in your library
-woys models use <model-name>                  # pick one by file stem, e.g. `woys models use amitaro_v2_16k`
+curl -L -o p311.pth https://huggingface.co/Nekochu/RVC-VCTK_Voice-sample/resolve/main/M/p311/Mp311.pth
+woys convert p311.pth -o ~/.local/share/woys/models/vctk_p311.onnx
+woys models list               # see what's now in your library
+woys models use vctk_p311      # pick one by file stem
 ```
+
+If a HuggingFace repo already holds `.onnx` files, `woys models download
+<hf-repo>` fetches them all.
 
 If the TUI is running, `woys models use` hot-swaps the voice right away
 (it prints `[models] hot-swapped → …`). Otherwise it saves the choice to
@@ -81,7 +87,7 @@ If the TUI is running, `woys models use` hot-swaps the voice right away
 
 **The engine:** `woys` ships the inference engine, the PipeWire glue,
 a Textual TUI, and a CLI. The smoke-test sample voice
-(`amitaro_v2_16k.onnx`) ships via `./install.sh` so Tier 1 above
+(`vctk_p226_v2_40k.onnx`) comes with `./install.sh` so Tier 1 above
 produces audible output without an extra download.
 
 **No bundled voice models beyond the smoke-test sample.** RVC voice
@@ -91,12 +97,10 @@ on a decent connection.
 
 **Finding more voices:**
 
-- **Start here:** [`wok000/vcclient_model`](https://huggingface.co/wok000/vcclient_model)
-  — the same repo `./install.sh` pulls the sample voice from.
-  Multiple sample voices, good for checking that your setup works with
-  more than one model. Most of them have a terms file next to
-  the model; read it first (the default voice's terms limit it to
-  VCClient). See `docs/MODELS.md`.
+- **Start here:** [`Nekochu/RVC-VCTK_Voice-sample`](https://huggingface.co/Nekochu/RVC-VCTK_Voice-sample),
+  the repo `./install.sh` pulls the sample voice from. It has three male
+  and seven female speakers of the VCTK corpus, as `.pth` files under
+  Apache-2.0. See `docs/MODELS.md` for the terms and the credits.
 - **Browse more:** [`huggingface.co/models?other=rvc`](https://huggingface.co/models?other=rvc)
   — search for "rvc" or "voice changer"; many community voice
   models live here.
@@ -183,7 +187,7 @@ A fork-and-trim of [w-okada/voice-changer](https://github.com/w-okada/voice-chan
 - CPU `< 15 %` while active.
 - `./install.sh` is the single command; expect 5-15 minutes on a
   fresh CachyOS box depending on download speed (the foundation
-  weights + sample voice are ~760 MB total).
+  weights + sample voice are ~760 MB to download).
 
 See `docs/05-perf.md` for the actual measured numbers (some targets are
 currently missed; the path to closing the gap is documented).
@@ -248,5 +252,6 @@ copyright notices in [`src/server/LICENSE`](src/server/LICENSE).
 
 The license covers the code, not the voice models. The models that
 `./install.sh` downloads have their own terms: GPL-3.0 for the foundation
-weights, and separate terms of use for the sample voice. See
+weights, and Apache-2.0 for the sample voice, whose training speech (the
+VCTK corpus) is CC BY 4.0. See
 [`docs/MODELS.md`](docs/MODELS.md).

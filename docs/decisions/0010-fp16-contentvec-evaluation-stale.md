@@ -70,7 +70,7 @@ weight in tree until re-evaluation runs.
   saving to evaluate first.
 - A new RVC variant or ContentVec replacement requires fp16-only
   inference for export-pipeline reasons.
-- The foundation voice set is regenerated (decision 0012's voice
+- The foundation voice set is regenerated (decision 0014's voice
   catalogue updates) — re-measure as part of that work.
 
 ## Test plan if re-evaluated

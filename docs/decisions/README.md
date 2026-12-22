@@ -39,8 +39,9 @@ see `../24-review/`. Decision records survive on their own.
 | [0009](0009-native-pipewire-helper-in-c.md) | Native PipeWire output helper written in C | accepted |
 | [0010](0010-fp16-contentvec-evaluation-stale.md) | fp16 ContentVec evaluation is stale | provisional |
 | [0011](0011-fp16-tensorrt-rvc-validation-deferred.md) | TensorRT FP16 for RVC requires per-voice validation | provisional |
-| [0012](0012-amitaro-default-voice.md) | `amitaro_v2_16k` as the install-time default voice | accepted |
+| [0012](0012-amitaro-default-voice.md) | `amitaro_v2_16k` as the install-time default voice | superseded by 0014 |
 | [0013](0013-latency-target-retired.md) | The 80 ms latency target is retired; ~640 ms is the user-validated optimum | accepted |
+| [0014](0014-vctk-p226-default-voice.md) | `vctk_p226_v2_40k` as the install-time default voice | accepted |
 
 ## Status meanings
 

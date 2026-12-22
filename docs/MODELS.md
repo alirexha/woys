@@ -2,7 +2,7 @@
 
 woys ships **no bundled voice models**. The `install.sh` step pulls
 foundation weights (contentvec, RMVPE) and a single small public RVC
-voice model (`amitaro_v2_16k.onnx`) for the smoke test. Everything else you
+voice model (`vctk_p226_v2_40k.onnx`) for the first test. Everything else you
 add yourself.
 
 ## Where models live
@@ -17,7 +17,7 @@ All weights cache under:
 |---------------------------|-----------------------------------------------------|-------|
 | `contentvec-f.onnx`       | Content encoder (extracts speaker-agnostic feats)   | 360 MB |
 | `rmvpe_wrapped.onnx`      | Pitch (f0) detector — RVC's preferred              | 345 MB |
-| `amitaro_v2_16k.onnx`     | Sample RVC voice (has its own terms, see below)    | 64 MB |
+| `vctk_p226_v2_40k.onnx`   | Sample RVC voice (Apache-2.0, see below)           | 106 MB |
 | `<your-voice>.onnx`       | Whatever voice models you drop in here              | varies |
 
 > Old versions of woys also kept `hubert_base.pt` (~180 MB) for the
@@ -35,20 +35,42 @@ them from Hugging Face to your own machine.
   model card declares that license. If you build something that BUNDLES these
   files (a Docker image, a Flatpak, an install tarball), you must meet the
   GPL-3.0 terms for them.
-- `amitaro_v2_16k.onnx`, the sample voice, has its own
-  [terms of use](https://huggingface.co/wok000/vcclient_model/blob/main/rvc_v2_alpha/amitaro16k/terms_of_use.txt)
-  (in Japanese). They limit the model to use in VCClient, the program woys was
-  forked from. They also require you to say openly that your voice was converted
-  to Amitaro's, and they rule out sensitive content. woys downloads this voice
-  for the first test only; read the terms before you use it for anything else.
-  The voice owner's own rules: <https://amitaro.net/voice/voice_rule/>.
+- `vctk_p226_v2_40k.onnx`, the sample voice, is under **Apache-2.0**. You may
+  use, change and share it in any program, also commercially. Nekochu trained it
+  and published it in
+  [`Nekochu/RVC-VCTK_Voice-sample`](https://huggingface.co/Nekochu/RVC-VCTK_Voice-sample)
+  (`M/p226/rmvpe/Mp226rmvpe.pth`, fixed at commit
+  `005c2f948ee9dafd7e3aa7f261b4c3a24beebeef`). `scripts/download_weights.py`
+  checks the file's hash and converts it to ONNX with the code behind
+  `woys convert`.
+
+  The training speech is speaker p226 of the
+  [CSTR VCTK Corpus](https://datashare.ed.ac.uk/handle/10283/3443) (version
+  0.92) by Christophe Veaux, Junichi Yamagishi and Kirsten MacDonald, University
+  of Edinburgh. Its license is
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), which asks for this
+  credit. Keep the credit if you share the voice or build on it. The speakers
+  gave their voices for a public corpus; do not try to find out who they are.
+
+**The old sample voice.** woys 0.16.2 and earlier installed
+`amitaro_v2_16k.onnx`. Its
+[terms of use](https://huggingface.co/wok000/vcclient_model/blob/main/rvc_v2_alpha/amitaro16k/terms_of_use.txt)
+(in Japanese) limit it to use in VCClient, the program woys was forked from, so
+woys no longer downloads it. An update leaves your copy where it is:
+
+- If `config.toml` or a profile names it, woys keeps using it.
+- If `config.toml` names no voice, woys now uses the new sample voice. It uses
+  the old one only when the new one is not on the disk.
+- `woys models use amitaro_v2_16k` brings it back. Read its terms first, and the
+  voice owner's own rules: <https://amitaro.net/voice/voice_rule/>.
 
 ## Finding RVC models
 
 RVC ONNX models float around the internet. Common sources:
 
 - **Hugging Face** — search [`models?other=rvc`](https://huggingface.co/models?other=rvc).
-  The `wok000` and `lj1995` repos host the foundation weights and many sample voices.
+  The license tag there is often wrong or empty. Look for a card that says whose
+  voice it is and what the training audio allows.
 - **weights.gg** — community hub with thousands of `.pth` voice clones.
 - **Rejekts / RVC_PlayGround** Spaces — usable for testing without download.
 
@@ -187,10 +209,11 @@ inputs.
 
 ## Voice quality tips
 
-- **Use 40k models for quality, 16k for latency.** The amitaro_v2_16k sample
-  is ideal for testing latency; for production-quality voice, 40k is better.
+- **Use 40k models for quality, 16k for latency.** The sample voice is a 40k
+  model.
 - **Pitch shift should match speaker pitch.** A male-to-female voice usually
   needs `+12` semitones; female-to-male `-12`. Start at 0 and tweak with `+`/`-`.
+  The sample voice is a man's.
 - **woys is index-free.** RVC's optional faiss `.index` file
   (speaker-similarity blending during conversion) is NOT supported.
   Per pre-fix

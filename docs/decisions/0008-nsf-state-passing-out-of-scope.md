@@ -55,7 +55,7 @@ First, scope: the project plan §16 lists "training new RVC models"
 as out of scope, and re-exporting voices requires owning each
 voice's training checkpoint pipeline — which the project deliberately
 doesn't. Second, ecosystem fragmentation: re-exporting only our
-foundation voices (decision 0012) leaves user-imported community
+foundation voices (decision 0014) leaves user-imported community
 voices on the unfixed code path. Third, the alternative was tested
 and the audio-layer masking gets us to autocorrelation 0.000, which
 the user's v0.12.4 listening review accepted as "the rhythm is

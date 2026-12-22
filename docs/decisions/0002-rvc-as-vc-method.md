@@ -45,7 +45,7 @@ RVC won on three load-bearing axes that the alternatives don't share.
 First, model availability: weights.gg, Hugging Face, and the
 v0.7.x/v0.13.x community-trained voice catalogue are all RVC `.pth`
 checkpoints. The user's daily-driver voice (`voice_h`) and the
-foundation-default voice (`amitaro_v2_16k`, see decision 0012) are
+sample voice (`vctk_p226_v2_40k`, see decision 0014) are
 both RVC. Second, decoder shape fits real-time chunked inference: RVC
 v2 runs at 16-100 ms per 250 ms chunk on RTX 2070 Mobile (`old notes`
 §19), well inside the streaming envelope. Third, upstream provided a

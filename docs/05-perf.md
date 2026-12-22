@@ -42,6 +42,8 @@ section. All numbers are wall-clock, no estimates. Brief targets:
 Source: `tests/test_smoke_rvc_onnx.py` (also exposed as `scripts/smoke_rvc_onnx.py`).
 
 Pipeline: `audio (1 s @ 16 kHz) → contentvec-f.onnx → rmvpe_wrapped.onnx → amitaro_v2_16k.onnx → audio`.
+(`amitaro_v2_16k` was the sample voice when this was measured. Nobody has measured
+the current one, `vctk_p226_v2_40k`, on a GPU yet.)
 This measures inference cost only — no audio I/O, no SOLA crossfade, no resampling.
 
 ```
