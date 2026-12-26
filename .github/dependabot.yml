@@ -4,7 +4,7 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "monthly"
+      interval: "weekly"
     open-pull-requests-limit: 1
     groups:
       actions:
@@ -15,9 +15,14 @@ updates:
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
-      interval: "monthly"
-    open-pull-requests-limit: 1
+      interval: "weekly"
+    open-pull-requests-limit: 2
     versioning-strategy: "lockfile-only"
     groups:
-      python:
+      # Tools for the checks. They never reach a user, so CI is enough to judge them.
+      dev-tools:
+        patterns: ["pytest*", "ruff", "mypy*", "py-spy", "soundfile", "scipy"]
+      # Packages that run on the user's computer. These need a look at what changed.
+      runtime:
         patterns: ["*"]
+        exclude-patterns: ["pytest*", "ruff", "mypy*", "py-spy", "soundfile", "scipy"]
